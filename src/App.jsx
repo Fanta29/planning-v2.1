@@ -1085,6 +1085,14 @@ export default function App() {
 
     // 1. Le code comprend d'abord (sans réseau, instantané)
     const parsed = interpret(text, state, fmtDate(new Date()));
+    // « annule », « oups annule » : comme le bouton Annuler
+    if (parsed.status === 'undo') {
+      setInput('');
+      logPhrase('parser');
+      if (history.length === 0) { setFeedback({ type: 'err', text: 'Rien à annuler.' }); return; }
+      undo();
+      return;
+    }
     if (parsed.status === 'ok') {
       const { newState, changed } = applyActions(state, parsed.actions);
       if (changed) {
