@@ -2,6 +2,10 @@
 
 Lis ce fichier en entier avant toute modification.
 
+**La V2 est terminée (V2.2 en production le 2026-12-06). La prochaine version est la V3.**
+Lis ensuite `docs/HISTORIQUE-V2.md` : passage de relais de la session V2 (état de la
+production, retour arrière, ce qui n'a pas été vérifié, savoir-faire Vercel, préférences).
+
 ## Contexte
 
 - App « Planning » : calendrier personnel piloté en langage naturel. React 18 + Vite 5, PWA
