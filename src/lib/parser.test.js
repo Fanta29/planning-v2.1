@@ -368,13 +368,16 @@ describe('synonymes et types', () => {
 });
 
 // ------------------------------------------------------------
-describe('phrases confiées à l\'IA', () => {
-  it('un vendredi sur deux', () => {
-    expect(run('foot un vendredi sur deux').status).toBe('ai');
-  });
-  it('semaines paires', () => {
-    expect(run('foot les semaines paires').status).toBe('ai');
-  });
+// Décision : rythmes que les données ne savent pas encore stocker → message, pas d'IA
+describe('rythmes pas encore possibles', () => {
+  for (const p of ['foot un vendredi sur deux', 'foot les semaines paires', 'foot tous les 15 jours',
+    'anniversaire Léa le 12/03 tous les ans', 'loyer le 1er de chaque mois', 'foot tous les mois', 'foot une semaine sur deux']) {
+    it(p, () => {
+      const r = run(p, ETAT);
+      expect(r.status).toBe('missing');
+      expect(r.message).toMatch(/pas encore possible/);
+    });
+  }
 });
 
 // ============================================================
@@ -569,4 +572,264 @@ describe('notes', () => {
     expect(r.status).toBe('ok');
     expect(r.actions).toEqual([{ type: 'add_note', date: '2027-06-10', text: 'appeler le secrétariat' }]);
   });
+});
+
+
+// ============================================================
+// Lot validé le 2026-12-06 : erreurs silencieuses (A), nouvelles formes (B), décisions (C)
+// ============================================================
+const last = (r) => r.actions[r.actions.length - 1];
+const apply = (r, st = VIDE) => applyActions(st, r.actions).newState;
+const evDates = (r, st = VIDE) => apply(r, st).events.map(e => e.startDate === e.endDate ? e.startDate : `${e.startDate}→${e.endDate}`);
+
+describe('A — négations : plus de / pas / je n\'ai pas', () => {
+  for (const p of ['plus de foot le 23/10', 'pas foot le 23/10', 'j\'ai plus foot le 23/10', 'je n\'ai pas foot le 23/10']) {
+    it(`${p} → retire uniquement le 23/10`, () => {
+      const r = run(p, ETAT);
+      expect(r.status).toBe('ok');
+      const st = apply(r, ETAT);
+      expect(st.recurringRules.find(x => x.id === 'r_foot')).toMatchObject({ weekdays: [4], exceptions: ['2026-10-23'] });
+      expect(st.categories).toHaveLength(ETAT.categories.length);
+    });
+  }
+});
+
+describe('A — plusieurs consignes dans une phrase', () => {
+  it('foot vendredi et tennis mardi → 2 types, 2 événements', () => {
+    const st = apply(run('foot vendredi et tennis mardi'));
+    expect(st.categories.map(c => c.name)).toEqual(['foot', 'tennis']);
+    expect(st.events.map(e => [st.categories.find(c => c.id === e.categoryId).name, e.startDate]))
+      .toEqual([['foot', '2026-10-16'], ['tennis', '2026-10-20']]);
+  });
+  it('vacances du 21 au 25/12 et garde le 26/12 → vacances + garde séparées', () => {
+    const st = apply(run('vacances du 21 au 25/12 et garde le 26/12'));
+    const kinds = Object.fromEntries(st.categories.map(c => [c.name, c.kind]));
+    expect(kinds).toEqual({ vacances: 'vacation', garde: 'work' });
+    expect(st.events.map(e => [e.startDate, e.endDate])).toEqual([['2026-12-21', '2026-12-25'], ['2026-12-26', '2026-12-26']]);
+  });
+  it('foot tous les vendredis, tennis tous les mardis → 2 règles', () => {
+    const st = apply(run('foot tous les vendredis, tennis tous les mardis'));
+    expect(st.recurringRules.map(r => [st.categories.find(c => c.id === r.categoryId).name, r.weekdays])).toEqual([['foot', [4]], ['tennis', [1]]]);
+  });
+  it('garde le 12/11 et le 26/11 reste une seule consigne (2 dates)', () => {
+    expect(evDates(run('garde le 12/11 et le 26/11'))).toEqual(['2026-11-12', '2026-11-26']);
+  });
+});
+
+describe('A — jour de la semaine + date', () => {
+  it('foot lundi 19 octobre → un seul événement', () => expect(evDates(run('foot lundi 19 octobre'))).toEqual(['2026-10-19']));
+  it('foot le lundi 19/10 → un seul événement', () => expect(evDates(run('foot le lundi 19/10'))).toEqual(['2026-10-19']));
+  it('foot mercredi 21 → mercredi 21 octobre', () => expect(evDates(run('foot mercredi 21'))).toEqual(['2026-10-21']));
+  it('foot lundi 20/10 (un mardi) → question', () => {
+    const r = run('foot lundi 20/10');
+    expect(r.status).toBe('missing');
+    expect(r.message).toMatch(/mardi/);
+  });
+});
+
+describe('A — moments de la journée', () => {
+  it('foot demain soir → demain, « foot (soir) », pas de couleur noire', () => {
+    const r = run('foot demain soir');
+    expect(r.intent.color).toBeNull();
+    expect(last(r)).toMatchObject({ type: 'add_event', label: 'foot (soir)', startDate: '2026-10-16' });
+  });
+  it('foot ce soir → aujourd\'hui', () => expect(last(run('foot ce soir'))).toMatchObject({ label: 'foot (soir)', startDate: '2026-10-15' }));
+  it('réunion demain matin → travail, « réunion (matin) »', () => {
+    const r = run('réunion demain matin');
+    expect(r.intent.kind).toBe('work');
+    expect(last(r)).toMatchObject({ label: 'réunion (matin)', startDate: '2026-10-16' });
+  });
+  it('consultations le 12/11 après-midi', () => expect(last(run('consultations le 12/11 après-midi'))).toMatchObject({ label: 'consultations (après-midi)' }));
+});
+
+describe('A — sigles et libellés', () => {
+  it('cours DES le 12/11 → « cours DES », travail', () => {
+    const r = run('cours DES le 12/11');
+    expect(r.intent).toMatchObject({ label: 'cours DES', kind: 'work' });
+  });
+  it('foot - vendredi → libellé « foot »', () => expect(run('foot - vendredi').intent.label).toBe('foot'));
+});
+
+describe('A — questions : pas d\'ajout', () => {
+  for (const p of ['qu\'est-ce que j\'ai demain ?', 'quand est mon prochain foot ?', 'combien de jours de vacances ?', 'est-ce que j\'ai foot vendredi']) {
+    it(p, () => {
+      const r = run(p, ETAT);
+      expect(r.status).toBe('missing');
+      expect(r.message).toMatch(/questions/);
+      expect(r.actions).toBeUndefined();
+    });
+  }
+});
+
+describe('A — mes vacances (je suis / je pars / je serai)', () => {
+  for (const p of ['je suis en vacances du 02/11 au 06/11', 'je pars en vacances du 02/11 au 06/11', 'je serai en congés du 02/11 au 06/11', 'je prends des congés du 02/11 au 06/11']) {
+    it(p, () => {
+      const r = run(p, ETAT);
+      expect(r.status).toBe('ok');
+      expect(r.actions).toEqual([{ type: 'add_event', categoryName: 'vacances', label: 'Vacances', startDate: '2026-11-02', endDate: '2026-11-06' }]);
+    });
+  }
+});
+
+describe('A — jusqu\'au, à partir du, durée', () => {
+  it('vacances jusqu\'au 25/10 → d\'aujourd\'hui au 25/10', () => expect(run('vacances jusqu\'au 25/10').intent.date).toEqual({ type: 'range', start: '2026-10-15', end: '2026-10-25' }));
+  it('vacances jusqu au 25/10 (sans apostrophe)', () => expect(run('vacances jusqu au 25/10').intent.date).toEqual({ type: 'range', start: '2026-10-15', end: '2026-10-25' }));
+  it('vacances à partir du 20/12 → question', () => {
+    const r = run('vacances à partir du 20/12');
+    expect(r.status).toBe('missing');
+    expect(r.message).toMatch(/Jusqu'à quand/);
+  });
+  it('vacances 3 jours à partir du 20/12 → du 20 au 22/12', () => expect(run('vacances 3 jours à partir du 20/12').intent.date).toEqual({ type: 'range', start: '2026-12-20', end: '2026-12-22' }));
+  it('vacances pendant 2 semaines à partir du 01/02', () => expect(run('vacances pendant 2 semaines à partir du 01/02').intent.date).toEqual({ type: 'range', start: '2027-02-01', end: '2027-02-14' }));
+  it('foot tous les lundis à partir du 04/01 → règle qui commence le 04/01', () => {
+    expect(run('foot tous les lundis à partir du 04/01').actions.find(a => a.type === 'add_recurring')).toEqual({ type: 'add_recurring', categoryName: 'foot', weekdays: [0], startDate: '2027-01-04', endDate: null });
+  });
+  it('foot tous les lundis jusqu\'au 31/01 → règle qui finit le 31/01', () => {
+    expect(run('foot tous les lundis jusqu\'au 31/01').actions.find(a => a.type === 'add_recurring')).toEqual({ type: 'add_recurring', categoryName: 'foot', weekdays: [0], startDate: null, endDate: '2027-01-31' });
+  });
+  it('foot tous les lundis de janvier → du 01/01 au 31/01', () => {
+    expect(run('foot tous les lundis de janvier').intent.date).toEqual({ type: 'recurring', weekdays: [0], start: '2027-01-01', end: '2027-01-31' });
+  });
+  it('foot tous les lundis en novembre', () => {
+    expect(run('foot tous les lundis en novembre').intent.date).toEqual({ type: 'recurring', weekdays: [0], start: '2026-11-01', end: '2026-11-30' });
+  });
+});
+
+describe('A — récurrences écrites autrement (C1 : « le lundi » = chaque lundi)', () => {
+  for (const p of ['foot toutes les semaines le lundi', 'foot chaque semaine le lundi', 'foot tt les lundis', 'foot ts les lundis', 'foot le lundi', 'foot une fois par semaine le lundi']) {
+    it(`${p} → chaque lundi`, () => {
+      const r = run(p);
+      expect(r.status).toBe('ok');
+      expect(r.intent).toMatchObject({ label: 'foot', date: { type: 'recurring', weekdays: [0] } });
+    });
+  }
+});
+
+describe('A — déplacements', () => {
+  for (const p of ['le foot passe au jeudi', 'foot jeudi au lieu de vendredi', 'décale le foot de vendredi à jeudi']) {
+    it(`${p} → la règle du foot passe au jeudi`, () => {
+      const r = run(p, ETAT);
+      expect(r.status).toBe('ok');
+      expect(apply(r, ETAT).recurringRules.find(x => x.id === 'r_foot').weekdays).toEqual([3]);
+    });
+  }
+  it('déplace le foot du 23/10 au 24/10 → exception le 23, foot le 24', () => {
+    const r = run('déplace le foot du 23/10 au 24/10', ETAT);
+    expect(r.status).toBe('ok');
+    const st = apply(r, ETAT);
+    expect(st.recurringRules.find(x => x.id === 'r_foot').exceptions).toEqual(['2026-10-23']);
+    expect(st.events.filter(e => e.categoryId === 'c_foot').map(e => e.startDate)).toEqual(['2026-10-24']);
+  });
+});
+
+describe('A — fin d\'une règle (et C8 : « arrête le foot »)', () => {
+  it('Montalvo se termine le 30/04 → fin de la règle le 30/04', () => {
+    const r = run('Montalvo se termine le 30/04', ETAT);
+    expect(r.status).toBe('ok');
+    expect(apply(r, ETAT).recurringRules.find(x => x.id === 'r_mont').endDate).toBe('2027-04-30');
+    expect(apply(r, ETAT).events).toHaveLength(ETAT.events.length);
+  });
+  it('Montalvo finit le 30/04', () => expect(apply(run('Montalvo finit le 30/04', ETAT), ETAT).recurringRules.find(x => x.id === 'r_mont').endDate).toBe('2027-04-30'));
+  it('plus de foot à partir du 01/01 → dernier foot en 2026', () => {
+    expect(apply(run('plus de foot à partir du 01/01', ETAT), ETAT).recurringRules.find(x => x.id === 'r_foot').endDate).toBe('2026-12-31');
+  });
+  it('arrête le foot → plus de foot à partir d\'aujourd\'hui, le passé reste', () => {
+    expect(apply(run('arrête le foot', ETAT), ETAT).recurringRules.find(x => x.id === 'r_foot').endDate).toBe('2026-10-14');
+  });
+});
+
+describe('A — week-end prochain, plages avec jours, durées', () => {
+  it('foot le week-end prochain (un jeudi) → samedi 17 + dimanche 18', () => expect(run('foot le week-end prochain').intent.date).toEqual({ type: 'range', start: '2026-10-17', end: '2026-10-18' }));
+  it('foot le week-end prochain (un samedi) → le suivant', () => expect(interpret('foot le week-end prochain', VIDE, '2026-10-17').intent.date).toEqual({ type: 'range', start: '2026-10-24', end: '2026-10-25' }));
+  it('foot le WE prochain', () => expect(run('foot le WE prochain').intent.date).toEqual({ type: 'range', start: '2026-10-17', end: '2026-10-18' }));
+  it('vacances du lundi 21 au vendredi 25 décembre', () => expect(run('vacances du lundi 21 au vendredi 25 décembre').intent.date).toEqual({ type: 'range', start: '2026-12-21', end: '2026-12-25' }));
+});
+
+describe('A — couleurs écrites autrement', () => {
+  it('rouge vif', () => expect(run('tennis rouge vif le 12/11').intent).toMatchObject({ label: 'tennis', color: { hex: '#FF3B30' } }));
+  it('orange pâle', () => expect(run('tennis en orange pâle le 12/11').intent).toMatchObject({ label: 'tennis', color: { name: 'orange', shade: 'pastel' } }));
+  it('pastille verte', () => expect(run('tennis pastille verte le 12/11').intent).toMatchObject({ label: 'tennis', color: { hex: '#34C759', target: 'pill' } }));
+  it('bleu-marine', () => expect(run('tennis en bleu-marine le 12/11').intent).toMatchObject({ label: 'tennis', color: { hex: '#000080' } }));
+  it('code couleur #8E44AD', () => expect(run('tennis en #8E44AD le 12/11').intent).toMatchObject({ label: 'tennis', color: { hex: '#8E44AD' } }));
+});
+
+describe('A — garde-fou : jamais d\'ajout silencieux avec un mot non compris', () => {
+  for (const p of ['je ne sais pas si foot le 23/10', 'foot peut-être vendredi', 'il faut que je pense au foot vendredi', 'Montalvo commence le 02/11', 'foot vendredi prochain ou samedi']) {
+    it(p, () => expect(run(p, ETAT).status).toBe('ai'));
+  }
+});
+
+describe('B — dates écrites autrement', () => {
+  it('foot le 7-12', () => expect(run('foot le 7-12').intent.date).toEqual({ type: 'single', date: '2026-12-07' }));
+  it('foot le 07.12', () => expect(run('foot le 07.12').intent.date).toEqual({ type: 'single', date: '2026-12-07' }));
+  it('foot le premier novembre', () => expect(run('foot le premier novembre').intent.date).toEqual({ type: 'single', date: '2026-11-01' }));
+  it('vacances 20-27/12', () => expect(run('vacances 20-27/12').intent.date).toEqual({ type: 'range', start: '2026-12-20', end: '2026-12-27' }));
+  it('vacances 20/12-27/12', () => expect(run('vacances 20/12-27/12').intent.date).toEqual({ type: 'range', start: '2026-12-20', end: '2026-12-27' }));
+  it('vacances entre le 20 et le 27/12', () => expect(run('vacances entre le 20 et le 27/12').intent.date).toEqual({ type: 'range', start: '2026-12-20', end: '2026-12-27' }));
+  it('vacances tout le mois de janvier', () => expect(run('vacances tout le mois de janvier').intent.date).toEqual({ type: 'range', start: '2027-01-01', end: '2027-01-31' }));
+  it('vacances en janvier', () => expect(run('vacances en janvier').intent.date).toEqual({ type: 'range', start: '2027-01-01', end: '2027-01-31' }));
+  it('vacances cette semaine → lundi → dimanche', () => expect(run('vacances cette semaine').intent.date).toEqual({ type: 'range', start: '2026-10-12', end: '2026-10-18' }));
+  it('vacances la semaine du 23/12 → lundi 21 → dimanche 27 (C7)', () => expect(run('vacances la semaine du 23/12').intent.date).toEqual({ type: 'range', start: '2026-12-21', end: '2026-12-27' }));
+});
+
+describe('B — fêtes', () => {
+  const cas = [['foot à Noël', '2026-12-25'], ['repas le jour de l\'an', '2027-01-01'], ['foot à la Toussaint', '2026-11-01'],
+    ['foot le lundi de Pâques', '2027-03-29'], ['foot à l\'Ascension', '2027-05-06'], ['foot à la Pentecôte', '2027-05-16'],
+    ['foot le lundi de Pentecôte', '2027-05-17'], ['foot le 14 juillet', '2027-07-14'], ['repas pour la fête nationale', '2027-07-14']];
+  for (const [p, d] of cas) it(p, () => expect(run(p).intent.date).toEqual({ type: 'single', date: d }));
+  it('repas de Noël le 20/12 → la date écrite l\'emporte, « Noël » reste dans le nom', () => {
+    expect(run('repas de Noël le 20/12').intent).toMatchObject({ label: 'repas de Noël', date: { type: 'single', date: '2026-12-20' } });
+  });
+});
+
+describe('B — abréviations', () => {
+  it('foot lun mer ven → 3 jours', () => expect(evDates(run('foot lun mer ven'))).toEqual(['2026-10-19', '2026-10-21', '2026-10-16']));
+  it('foot du lun au ven → chaque jour de semaine', () => expect(run('foot du lun au ven').intent.date).toMatchObject({ type: 'recurring', weekdays: [0, 1, 2, 3, 4] }));
+  it('foot tlj → tous les jours', () => expect(run('foot tlj').intent.date).toMatchObject({ type: 'recurring', weekdays: [0, 1, 2, 3, 4, 5, 6] }));
+  it('foot ds 2 semaines', () => expect(run('foot ds 2 semaines').intent.date).toEqual({ type: 'single', date: '2026-10-29' }));
+  it('foot dem', () => expect(run('foot dem').intent.date).toEqual({ type: 'single', date: '2026-10-16' }));
+  it('foot lundi pro', () => expect(run('foot lundi pro').intent).toMatchObject({ label: 'foot', date: { type: 'single', date: '2026-10-19' } }));
+  it('vacances sem pro', () => expect(run('vacances sem pro').intent.date).toEqual({ type: 'range', start: '2026-10-19', end: '2026-10-25' }));
+  it('dîner avec Sam le 12/11 → « Sam » n\'est pas samedi', () => expect(run('dîner avec Sam le 12/11').intent).toMatchObject({ label: 'dîner avec Sam', date: { type: 'single', date: '2026-11-12' } }));
+  it('soirée jeu le 12/11 → « jeu » n\'est pas jeudi', () => expect(run('soirée jeu le 12/11').intent).toMatchObject({ label: 'soirée jeu', date: { type: 'single', date: '2026-11-12' } }));
+});
+
+describe('B — renommer', () => {
+  it('renomme foot en football', () => {
+    const r = run('renomme foot en football', ETAT);
+    expect(r.status).toBe('ok');
+    expect(apply(r, ETAT).categories.find(c => c.id === 'c_foot').name).toBe('football');
+  });
+});
+
+describe('C — décisions du 2026-12-06', () => {
+  for (const p of ['RTT le 12/11', 'off le 12/11', 'jour off le 12/11', 'pont le 12/11', 'récup le 12/11']) {
+    it(`${p} → pas des vacances (C2)`, () => expect(run(p).intent.kind).toBe('neutral'));
+  }
+  for (const p of ['repos de garde le 13/11', 'repos post-garde le 13/11']) {
+    it(`${p} → neutre (C3)`, () => expect(run(p).intent).toMatchObject({ kind: 'neutral', subkind: null }));
+  }
+  it('astreinte le week-end → question (C4)', () => {
+    const r = run('astreinte le week-end');
+    expect(r.status).toBe('missing');
+    expect(r.message).toMatch(/tous les week-ends/);
+  });
+  it('astreinte ce week-end → ce week-end', () => expect(run('astreinte ce week-end').intent.date).toEqual({ type: 'range', start: '2026-10-17', end: '2026-10-18' }));
+  it('foot dans quinze jours = 14 jours (C5)', () => expect(run('foot dans quinze jours').intent.date).toEqual({ type: 'single', date: '2026-10-29' }));
+  it('foot dans 15 jours = 14 jours (C5)', () => expect(run('foot dans 15 jours').intent.date).toEqual({ type: 'single', date: '2026-10-29' }));
+  for (const p of ['vacances fin décembre', 'vacances début janvier', 'vacances mi-janvier']) {
+    it(`${p} → question (C6)`, () => {
+      const r = run(p);
+      expect(r.status).toBe('missing');
+      expect(r.message).toMatch(/quelles dates/i);
+    });
+  }
+  for (const p of ['annule', 'Annuler', 'annule ça', 'oups annule']) {
+    it(`${p} → annule la dernière action (C9)`, () => expect(run(p).status).toBe('undo'));
+  }
+  it('annule le foot de vendredi reste une suppression', () => expect(run('annule le foot de vendredi', ETAT).intent.action).toBe('remove'));
+  for (const p of ['bloc le 12/11', 'HDJ le 12/11', 'consultations le 12/11', 'urgences le 12/11', 'SAU le 12/11', 'réa le 12/11', 'DES le 12/11', 'contre-visite le 12/11']) {
+    it(`${p} → travail (C10)`, () => expect(run(p).intent.kind).toBe('work'));
+  }
+  it('demi-garde le 12/11 → garde (C10)', () => expect(run('demi-garde le 12/11').intent).toMatchObject({ kind: 'work', subkind: 'garde' }));
 });
