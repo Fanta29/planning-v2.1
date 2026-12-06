@@ -6,7 +6,7 @@ Lis ce fichier en entier avant toute modification.
 
 - App « Planning » : calendrier personnel piloté en langage naturel. React 18 + Vite 5, PWA
   (vite-plugin-pwa), déployée sur Vercel depuis GitHub (`Fanta29/planning-v2.1`).
-- Version en production : V2.1.1. Version en cours : **V2.2**.
+- Version en production : **V2.2** (publiée le 2026-12-06). Avant : V2.1.1 (+ bouton d'export).
 - L'utilisateur est interne en médecine, peu expérimenté en code : expliquer simplement,
   sans jargon, et donner les manipulations hors code (Vercel, GitHub, AI Studio, iPhone)
   étape par étape, avec l'endroit exact où cliquer, puis attendre sa confirmation.
@@ -212,8 +212,12 @@ Modèle de données (`planning_state_v21`) :
       silencieuses corrigées, formes nouvelles (dates 7-12 / 07.12 / 20-27/12, entre…et,
       mois, semaines, fêtes, abréviations lun/mar/…/tlj/ds/dem/sem pro, renommer, jusqu'au,
       à partir du, durées), décisions C1–C10, garde-fou. 244 tests.
-- [ ] Mise en production de la V2.2 (choix de l'utilisateur le 2026-12-06 : « toute la V2.2,
-      sauvegarde d'abord ») : attendre qu'il ait exporté ses données depuis l'app habituelle.
+- [x] Mise en production de la V2.2 le 2026-12-06 (choix de l'utilisateur : « toute la V2.2,
+      sauvegarde d'abord » ; export de sauvegarde fait par l'utilisateur avant publication).
+      `main` avancé jusqu'à la branche V2.2. La migration n'a pas été testée sur la preview avec
+      ses vraies données (il a préféré publier directement) : couverte par `storage.test.js`.
+      Retour arrière possible : redéployer sur Vercel le déploiement de production précédent
+      (bouton d'export seul), puis réimporter la sauvegarde si besoin.
       Modèles Gemini revérifiés le 2026-12-06 : 3.5-flash-lite et 3.8-flash toujours en service ;
       gemini-2.5-flash (production V2.1.1) retiré, redirigé vers 3.5-flash-lite depuis le 1/12.
 - [ ] Étape 5 — Interface : décompte global limité aux vacances, sélecteur de mois visiblement
