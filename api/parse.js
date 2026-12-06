@@ -20,12 +20,13 @@ const WORK_REGULAR_SYNONYMS = [
   'présentation', 'formation', 'séminaire', 'conf', 'conférence', 'cours', 'td', 'tp', 'examen',
   'partiel', 'oral', 'soutenance', 'mission', 'contrat', 'prestation', 'mandat', 'déplacement pro',
   'voyage pro', 'déplacement professionnel', 'business trip', 'HAD', 'RCP', 'staff', 'visite',
-  'tournée', 'vacation pro', 'séance', 'atelier pro',
+  'tournée', 'vacation pro', 'séance', 'atelier pro', 'bloc', 'HDJ', 'hôpital de jour', 'consultations',
+  'urgences', 'SAU', 'réa', 'réanimation', 'DES', 'contre-visite',
 ];
 
 const STAGE_SYNONYMS = ['stage', 'internat', 'externat'];
 
-const GARDE_SYNONYMS = ['garde', 'gardes', 'astreinte', 'astreintes'];
+const GARDE_SYNONYMS = ['garde', 'gardes', 'astreinte', 'astreintes', 'demi-garde'];
 
 const VACATION_SYNONYMS = ['vacances', 'vacance', 'vacs', 'vac', 'congés', 'congé', 'CP', 'repos'];
 
@@ -155,7 +156,8 @@ Chaque catégorie a un "kind" et éventuellement un "subkind" :
    - Déclenché par : ${GARDE_SYNONYMS.join(', ')}
    - Les jours fériés ne sont PAS exclus (il y a des gardes les jours fériés)
 
-5. **kind = "neutral"** : tout le reste (sport, perso, social, permanence, rotation...)
+5. **kind = "neutral"** : tout le reste (sport, perso, social, permanence, rotation, RTT, off, jour off,
+   pont, récup, « repos de garde »...). RTT, off, pont, récup ne sont PAS des vacances.
    - Les jours fériés ne sont PAS exclus
    - « vacation pro » est du travail, PAS des vacances
 
