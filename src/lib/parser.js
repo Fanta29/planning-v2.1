@@ -11,8 +11,8 @@
 //   { status: 'missing', intent, message }           → dire ce qui manque, sans IA
 //   { status: 'ai',      intent, reason }            → confier la phrase à l'IA
 // ============================================================
-import { fmtDate, parseDate, addDays, mondayIdx } from './dates.js';
-import { daysBetween, ruleActiveOn } from './actions.js';
+import { fmtDate, parseDate, addDays, mondayIdx, easterDate } from './dates.js';
+import { daysBetween, ruleActiveOn, applyActions } from './actions.js';
 
 // ---------- normalisation ----------
 export const norm = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -33,7 +33,7 @@ const VACATION_WORDS = ['vacances', 'vacance', 'vacs', 'vac', 'conges', 'conge',
 // Garde et astreinte : du travail (comptées, masquées pendant les vacances) mais sous-type
 // « garde » : les jours fériés ne sont PAS exclus (il y a des gardes les jours fériés).
 // Permanence et rotation restent des événements ordinaires.
-const GARDE_WORDS = ['garde', 'gardes', 'astreinte', 'astreintes'];
+const GARDE_WORDS = ['garde', 'gardes', 'astreinte', 'astreintes', 'demi-garde', 'demi-gardes'];
 const WORK_WORDS = [
   'travail', 'travailler', 'taf', 'taffer', 'boulot', 'bosser', 'job', 'taffe', 'work', 'working',
   'stage', 'internat', 'externat', 'consultation', 'consult', 'rdv pro', 'rendez-vous pro',
@@ -41,7 +41,12 @@ const WORK_WORDS = [
   'cours', 'td', 'tp', 'examen', 'partiel', 'oral', 'soutenance', 'mission', 'contrat', 'prestation',
   'mandat', 'deplacement pro', 'voyage pro', 'deplacement professionnel', 'business trip', 'had',
   'rcp', 'staff', 'visite', 'tournee', 'vacation pro', 'seance', 'atelier pro',
+  // vocabulaire hospitalier (décision du 2026-12-06) ; « DES » en majuscules est vérifié à part
+  'bloc', 'hdj', 'hopital de jour', 'consultations', 'urgences', 'urgence', 'sau', 'rea', 'reanimation',
+  'contre-visite', 'contre visite',
 ];
+// « repos de garde » : ni vacances ni travail (décision du 2026-12-06)
+const REST_AFTER_GARDE = [' repos de garde ', ' repos post-garde ', ' repos post garde ', ' repos de securite '];
 const STAGE_WORDS = ['stage', 'internat', 'externat'];
 // « cours de sport » est un loisir, pas du travail
 const LEISURE_WORDS = ['sport', 'foot', 'football', 'yoga', 'danse', 'musique', 'piano', 'guitare', 'tennis',
@@ -72,7 +77,8 @@ const COMPOUND = {
 };
 const COLOR_FORMS = { verte: 'vert', bleue: 'bleu', violette: 'violet', grise: 'gris', blanche: 'blanc', noire: 'noir', doree: 'dore' };
 const SHADES = { pastel: 'pastel', pastels: 'pastel', clair: 'clair', claire: 'clair', clairs: 'clair', claires: 'clair',
-  fonce: 'fonce', foncee: 'fonce', fonces: 'fonce', foncees: 'fonce' };
+  fonce: 'fonce', foncee: 'fonce', fonces: 'fonce', foncees: 'fonce', pale: 'pastel', pales: 'pastel' };
+const VIVID = ['vif', 'vive', 'vifs', 'vives', 'fluo', 'flashy'];
 
 const REMOVE_VERBS = ['retire', 'retirer', 'retires', 'supprime', 'supprimer', 'supprimes', 'enleve', 'enlever',
   'enleves', 'efface', 'effacer', 'annule', 'annuler', 'vire', 'virer'];
@@ -80,12 +86,34 @@ const MOVE_VERBS = ['decale', 'decaler', 'deplace', 'deplacer', 'bouge', 'bouger
 const RENAME_VERBS = ['renomme', 'renommer'];
 const CHANGE_VERBS = ['change', 'changer', 'modifie', 'modifier', 'mets', 'met', 'mettre', 'passe', 'passer'];
 const ADD_VERBS = ['ajoute', 'ajouter', 'rajoute', 'rajouter', 'cree', 'creer', 'programme', 'planifie', 'prevois'];
+// Fin d'une règle : « Montalvo se termine le 30/04 », « arrête le foot »
+const END_VERBS = ['termine', 'terminer', 'finit', 'finir', 'arrete', 'arreter', 'stoppe', 'stopper'];
+// « je suis / je pars / je serai en vacances », « je prends des congés »
+const PERSONAL_VERBS = ['suis', 'serai', 'pars', 'partirai', 'prends', 'prendrai', 'pose', 'poserai'];
+// Après « pas » / « plus », ces mots ne font pas une négation (« pas si », « plus tard »)
+const NOT_NEGATION = ['si', 'que', "qu'", 'encore', 'tard', 'trop', 'sur', 'beaucoup', 'mal', 'besoin', 'possible',
+  'assez', 'envie', 'bien', 'top', 'grave', 'cher', 'vite', 'tot'];
+// Moments de la journée : ajoutés au libellé (« foot (soir) »)
+const MOMENTS = { matin: 'matin', matins: 'matin', midi: 'midi', soir: 'soir', soirs: 'soir', aprem: 'après-midi',
+  'apres-midi': 'après-midi', 'apres-midis': 'après-midi' };
+// Fêtes : date fixe [jour, mois] ou décalage depuis Pâques
+const HOLIDAYS = [
+  { words: ['noel'], dm: [25, 12] }, { words: ['jour', 'de', "l'", 'an'], dm: [1, 1] }, { words: ['jour', 'de', 'l', 'an'], dm: [1, 1] }, { words: ['nouvel', 'an'], dm: [1, 1] },
+  { words: ['toussaint'], dm: [1, 11] }, { words: ['fete', 'nationale'], dm: [14, 7] }, { words: ['fete', 'du', 'travail'], dm: [1, 5] },
+  { words: ['assomption'], dm: [15, 8] }, { words: ['armistice'], dm: [11, 11] },
+  { words: ['lundi', 'de', 'paques'], easter: 1 }, { words: ['paques'], easter: 0 }, { words: ['ascension'], easter: 39 },
+  { words: ['lundi', 'de', 'pentecote'], easter: 50 }, { words: ['pentecote'], easter: 49 },
+];
+// Abréviations remplacées avant l'analyse
+const ABBREV = { tt: 'tous', ts: 'tous', tte: 'toute', ttes: 'toutes', ds: 'dans', dem: 'demain', sem: 'semaine' };
+const DAY_ABBREV = { lun: 'lundi', mar: 'mardi', mer: 'mercredi', jeu: 'jeudi', ven: 'vendredi', sam: 'samedi', dim: 'dimanche' };
 
 // Mots de remplissage retirés du libellé
 const FILLERS = new Set(['je', "j'", "j'ai", 'ai', 'moi', 'me', "m'", 'mets-moi', 'met-moi', 'finalement', 'prevu',
   'prevue', 'prevus', 'prevues', 'le', 'la', 'les', "l'", 'un', 'une', 'des', 'du', 'de', "d'", 'au', 'aux', 'a',
   'en', 'pour', 'et', 'il', 'y', "y'a", 'svp', 'stp', 'aussi', 'encore', 'alors', 'bon', 'ok', 'donc', 'mon', 'ma',
-  'mes', 'ce', 'cet', 'cette', 'couleur', 'case', 'cases', 'jai', 'tout', 'nouveau', 'nouvelle']);
+  'mes', 'ce', 'cet', 'cette', 'couleur', 'case', 'cases', 'jai', 'tout', 'toute', 'nouveau', 'nouvelle',
+  'ne', "n'", 'se', "s'", 'pastille', 'pastilles', 'j', 'n']);   // « j ai », « n ai » tapés sans apostrophe
 // Mots toujours retirés, même au milieu du libellé
 const ALWAYS_DROP = new Set(["j'ai", 'jai', 'finalement', 'prevu', 'prevue', 'prevus', 'prevues', 'svp', 'stp']);
 
@@ -93,7 +121,17 @@ const ALWAYS_DROP = new Set(["j'ai", 'jai', 'finalement', 'prevu', 'prevue', 'pr
 const AI_WORDS = new Set(['paire', 'paires', 'pairs', 'impaire', 'impaires', 'impairs',
   'ou', 'puis', 'ensuite', 'entre', 'avant', 'apres', 'si', 'quand', 'lorsque', 'sinon', 'alternance', 'chaque']);
 
-const NUMBER_WORDS = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10 };
+// GARDE-FOU : si l'un de ces mots reste dans le libellé, la phrase n'a pas été comprise en entier.
+// On n'ajoute alors rien en silence : la phrase part à l'IA (ou une question hors ligne).
+const GUARD_WORDS = new Set(['suis', 'es', 'est', 'sont', 'serai', 'sera', 'seras', 'etais', 'etait', 'pars', 'part',
+  'partir', 'partirai', 'passe', 'passer', 'passera', 'termine', 'terminer', 'finit', 'finir', 'fini', 'arrete',
+  'arreter', 'commence', 'commencer', 'debute', 'debuter', 'reprend', 'reprendre', 'plus', 'pas', 'lieu', 'jusqu',
+  "jusqu'au", "jusqu'a", 'jusqua', 'prochain', 'prochaine', 'mois', 'semaine', 'semaines', 'annee', 'annees', 'ans',
+  'an', 'toutes', 'tous', 'quand', 'combien', 'comment', 'pourquoi', 'quel', 'quelle', 'quels', 'quelles', 'avant',
+  'depuis', 'pendant', 'durant', 'environ', 'peut-etre', 'peut', 'peux', 'pourrait', 'doit', 'dois', 'devrait',
+  'faut', 'fallait', 'sais', 'sait', 'savoir', 'veux', 'voudrais', 'aimerais', 'souhaite', 'demande', 'rappelle']);
+
+const NUMBER_WORDS = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, quinze: 15 };
 
 // Mots qui peuvent être corrigés s'ils sont mal tapés (jamais ceux de 3 lettres ou moins)
 const CORRECTABLE = [
@@ -104,7 +142,9 @@ const CORRECTABLE = [
 // Vrais mots courts proches d'un mot du vocabulaire : ne jamais les « corriger »
 const NEVER_CORRECT = new Set(['vers', 'mais', 'sous', 'sans', 'avec', 'chez', 'dans', 'pour', 'tout', 'tous', 'mars',
   'roue', 'vert', 'vers', 'nord', 'mois', 'jour', 'jours', 'fois', 'gris', 'rose', 'mardi', 'lundi', 'moins', 'plus',
-  'match', 'merci', 'demi', 'menu', 'mauvais', 'rouges', 'rousse', 'sauce', 'bleus', 'cours', 'court', 'avion']);
+  'match', 'merci', 'demi', 'menu', 'mauvais', 'rouges', 'rousse', 'sauce', 'bleus', 'cours', 'court', 'avion',
+  'soir', 'soirs', 'matin', 'matins', 'midi', 'nuit', 'nuits', 'aprem', 'pale', 'pales', 'bloc', 'pont', 'noel',
+  'fois', 'pense', 'peut', 'sais', 'faut', 'veux', 'lieu', 'fete', 'paques', 'ascension', 'pentecote', 'toussaint']);
 
 // ---------- outils ----------
 function editDistance(a, b, max) {
@@ -145,13 +185,44 @@ const ymd = (y, m, d) => fmtDate(new Date(y, m - 1, d));
 // ---------- découpage ----------
 function tokenize(text) {
   const t = text.replace(/[’`]/g, "'")
+    .replace(/\b(bleu|vert|rouge|rose|jaune|gris|violet)-(\p{L}+)/giu, '$1 $2')   // bleu-marine → bleu marine
+    .replace(/\bjusqu\s+(au|a|à)\b/giu, "jusqu'$1")                            // jusqu au → jusqu'au
     .replace(/\b([ljmdtsnc]|qu)'(?=\p{L})/giu, "$1' ")   // l'internat → l' internat
     .replace(/[,;!?]/g, ' ')
     .replace(/(\d)\s*-\s*(\d)/g, '$1-$2');
   return t.split(/\s+/).filter(Boolean).map(raw => {
     const clean = raw.replace(/^[("«]+|[)".»:]+$/g, '');
     return { raw: clean, n: norm(clean), used: false };
-  }).filter(tok => tok.raw);
+  }).filter(tok => tok.raw && !/^[-–—•·*_=+~]+$/.test(tok.raw));   // « foot - vendredi »
+}
+
+// Abréviations : tt/ts → tous, ds → dans, dem → demain, sem → semaine, pro → prochain(e),
+// tlj → tous les jours ; lun/mar/mer/jeu/ven/sam/dim → jour, seulement si le contexte le
+// confirme (« soirée jeu », « dîner avec Sam » restent tels quels).
+function expandAbbrev(toks) {
+  const out = [];
+  for (const t of toks) {
+    if (t.n === 'tlj') { out.push({ raw: 'tous', n: 'tous' }, { raw: 'les', n: 'les' }, { raw: 'jours', n: 'jours' }); continue; }
+    if (ABBREV[t.n]) { out.push({ ...t, n: ABBREV[t.n] }); continue; }
+    out.push({ ...t });
+  }
+  const WD = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+  const isAbbr = i => out[i] && DAY_ABBREV[out[i].n] && out[i].raw === out[i].raw.toLowerCase();
+  const isDayish = i => out[i] && (WD.includes(out[i].n) || isAbbr(i));
+  const CTX = ['du', 'au', 'a', 'les', 'le', 'ce', 'chaque', 'tous', 'et', 'de'];
+  for (let i = 0; i < out.length; i++) {
+    if (!isAbbr(i)) continue;
+    const ok = CTX.includes(out[i - 1]?.n) || isDayish(i - 1) || isDayish(i + 1) || /^\d/.test(out[i + 1]?.n || '');
+    if (ok) out[i].n = DAY_ABBREV[out[i].n];
+  }
+  // « pro » / « proch » après un jour, « semaine », « week-end », « mois »
+  for (let i = 1; i < out.length; i++) {
+    if (!['pro', 'proch'].includes(out[i].n)) continue;
+    const prev = out[i - 1].n;
+    if (prev === 'semaine') out[i].n = 'prochaine';
+    else if (WD.includes(prev) || WEEKEND_WORDS.includes(prev) || prev === 'mois') out[i].n = 'prochain';
+  }
+  return out.map(t => ({ ...t, used: false }));
 }
 
 // ============================================================
@@ -208,7 +279,10 @@ function parseExcept(text, todayStr) {
 
 function parseMain(text, todayStr) {
   const today = parseDate(todayStr);
-  const toks = tokenize(text);
+  const toks = expandAbbrev(tokenize(text));
+  // Une phrase écrite tout en majuscules n'a pas de sigles ; sinon « DES », « SAU »… en sont
+  const hasLower = /\p{Ll}/u.test(text);
+  const isAcronym = t => hasLower && /^[A-ZÀ-ÖØ-Þ]{2,}$/.test(t.raw);
   const intent = {
     action: 'add', date: null, time: null, color: null, label: null, kind: 'neutral', subkind: null,
     confidence: 'high', missing: [], change: null, vacationOf: null, aiReason: null,
@@ -216,6 +290,7 @@ function parseMain(text, todayStr) {
   const at = i => toks[i] && !toks[i].used ? toks[i].n : null;
   const use = (...idx) => idx.forEach(i => { if (toks[i]) toks[i].used = true; });
   const dateSpecs = [];
+  const qualifiers = {};   // position d'une date → jour de semaine écrit devant (« lundi 19/10 »)
 
   // --- 0. fautes de frappe (mots de 4 lettres ou plus, vocabulaire connu uniquement) ---
   for (const tok of toks) {
@@ -256,18 +331,55 @@ function parseMain(text, todayStr) {
     }
   }
 
+  // --- 1b. moments de la journée (« demain soir », « ce matin », « le 12/11 après-midi ») ---
+  for (let i = 0; i < toks.length; i++) {
+    let w = at(i), len = 1;
+    if (w === 'apres' && at(i + 1) === 'midi') { w = 'apres-midi'; len = 2; }
+    if (!w || !MOMENTS[w]) continue;
+    // « tous les matins », « tous les soirs » : chaque jour
+    if (/s$/.test(w) && at(i - 1) === 'les' && at(i - 2) === 'tous') { intent._everyDay = true; use(i - 1, i - 2); }
+    intent.moment = MOMENTS[w];
+    use(...Array.from({ length: len }, (_, k) => i + k));
+    if (at(i - 1) === 'vers' || at(i - 1) === 'le' || at(i - 1) === "l'") use(i - 1);
+    // « ce soir », « cet après-midi » : aujourd'hui
+    if (at(i - 1) === 'ce' || at(i - 1) === 'cet') { use(i - 1); dateSpecs.push({ type: 'single', date: todayStr, pos: i }); }
+  }
+
+  // --- 1c. fêtes (seulement si aucune date n'est écrite : « repas de Noël le 20/12 » garde sa date) ---
+  const writtenDate = toks.some(t => /^\d{1,2}([\/.\-]\d{1,2})/.test(t.n) || (MONTHS[t.n] && t.n.length > 3));
+  if (!writtenDate) {
+    for (const h of HOLIDAYS) {
+      for (let i = 0; i < toks.length; i++) {
+        if (!h.words.every((w, k) => at(i + k) === w)) continue;
+        const y0 = today.getFullYear();
+        const dateFor = y => h.dm ? new Date(y, h.dm[1] - 1, h.dm[0]) : addDays(easterDate(y), h.easter);
+        let d = dateFor(y0);
+        if (fmtDate(d) < todayStr) d = dateFor(y0 + 1);
+        use(...h.words.map((_, k) => i + k));
+        for (const k of [i - 1, i - 2]) if (['a', 'la', "l'", 'le', 'pour', 'de'].includes(at(k))) use(k);
+        dateSpecs.push({ type: 'single', date: fmtDate(d), pos: i });
+      }
+    }
+  }
+
   // --- 2. dates ---
+  function weekdayOfTok(w) {
+    if (!w) return null;
+    if (w in WEEKDAYS) return { wd: WEEKDAYS[w], plural: false };
+    if (w.endsWith('s') && w.slice(0, -1) in WEEKDAYS) return { wd: WEEKDAYS[w.slice(0, -1)], plural: true };
+    return null;
+  }
   // Lit une date à la position i : 07/10, 07/10/2027, 7 juillet, 1er août 2027. Renvoie {d,m,y,len}.
   const readDate = (i, allowBareDay = false) => {
     const w = at(i);
     if (!w) return null;
-    let m = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/.exec(w);
+    let m = /^(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{2}|\d{4}))?$/.exec(w);
     if (m) {
       let y = m[3] ? +m[3] : null;
       if (y !== null && y < 100) y += 2000;
       return { d: +m[1], m: +m[2], y, len: 1 };
     }
-    m = /^(\d{1,2})(er)?$/.exec(w);
+    m = /^(\d{1,2})(er)?$/.exec(w) || (w === 'premier' ? [w, '1'] : null);
     if (m && +m[1] >= 1 && +m[1] <= 31) {
       const mon = at(i + 1) && MONTHS[at(i + 1)];
       if (mon) {
@@ -279,30 +391,81 @@ function parseMain(text, todayStr) {
     return null;
   };
 
-  // 2a. plages « du X au Y »
+  // 2a. plages : « 20-27/12 », « 20/12-27/12 » (écrites collées)
   for (let i = 0; i < toks.length; i++) {
-    if (at(i) !== 'du' && at(i) !== 'depuis') continue;
-    const a = readDate(i + 1, true);
+    const w = at(i);
+    if (!w) continue;
+    let m = /^(\d{1,2})-(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/.exec(w);
+    if (m) {
+      const y = m[4] ? (+m[4] < 100 ? +m[4] + 2000 : +m[4]) : null;
+      use(i); if (at(i - 1) === 'du' || at(i - 1) === 'le') use(i - 1);
+      dateSpecs.push({ type: 'range', a: { d: +m[1], m: +m[3], y }, b: { d: +m[2], m: +m[3], y }, pos: i });
+      continue;
+    }
+    m = /^(\d{1,2})\/(\d{1,2})-(\d{1,2})\/(\d{1,2})$/.exec(w);
+    if (m) {
+      use(i); if (at(i - 1) === 'du' || at(i - 1) === 'le') use(i - 1);
+      dateSpecs.push({ type: 'range', a: { d: +m[1], m: +m[2], y: null }, b: { d: +m[3], m: +m[4], y: null }, pos: i });
+    }
+  }
+  // Jour de semaine écrit devant une date (« du lundi 21 au vendredi 25 ») : on le saute, on vérifiera
+  const dateAfterWeekday = (i, bare) => {
+    const wk = weekdayOfTok(at(i));
+    if (wk && !wk.plural) { const d = readDate(i + 1, bare); if (d) return { ...d, len: d.len + 1, expectWd: wk.wd }; }
+    return readDate(i, bare);
+  };
+  // 2a. plages « du X au Y », « entre le X et le Y »
+  for (let i = 0; i < toks.length; i++) {
+    const open = at(i);
+    if (open !== 'du' && open !== 'depuis' && open !== 'entre') continue;
+    let p = i + 1;
+    if (open === 'entre' && at(p) === 'le') p++;
+    const a = dateAfterWeekday(p, true);
     if (!a) continue;
-    const j = i + 1 + a.len;
+    let j = p + a.len;
     const sep = at(j);
-    if (!['au', 'u', 'a', "jusqu'au", 'jusqua', '-'].includes(sep)) continue;
-    const b = readDate(j + 1);
+    const seps = open === 'entre' ? ['et'] : ['au', 'u', 'a', "jusqu'au", 'jusqua', '-'];
+    if (!seps.includes(sep)) continue;
+    let q = j + 1;
+    if (open === 'entre' && at(q) === 'le') q++;
+    const b = dateAfterWeekday(q, false);
     if (!b) continue;
-    if (a.m === null) a.m = b.m;
+    if (a.m === null) { a.m = b.m; a.y = a.y || b.y; }
     if (sep === 'u') intent.confidence = 'medium';
-    use(i, ...Array.from({ length: a.len }, (_, k) => i + 1 + k), j, ...Array.from({ length: b.len }, (_, k) => j + 1 + k));
+    use(...Array.from({ length: q + b.len - i }, (_, k) => i + k));
     dateSpecs.push({ type: 'range', a, b, pos: i });
   }
 
+  // 2a-bis. « la semaine du 23/12 » (lundi → dimanche), « cette semaine »
+  const mondayOf = d => addDays(d, -mondayIdx(d));
+  for (let i = 0; i < toks.length; i++) {
+    if (at(i) !== 'semaine') continue;
+    if (at(i + 1) === 'du') {
+      const d = readDate(i + 2, true);
+      if (!d) continue;
+      use(i, i + 1, ...Array.from({ length: d.len }, (_, k) => i + 2 + k));
+      if (at(i - 1) === 'la') use(i - 1);
+      if (at(i - 2) === 'toute') use(i - 2);
+      dateSpecs.push({ type: 'week', raw: d, pos: i });
+    } else if (at(i - 1) === 'cette') {
+      const mon = mondayOf(today);
+      use(i, i - 1); if (at(i - 2) === 'toute') use(i - 2);
+      dateSpecs.push({ type: 'range', start: fmtDate(mon), end: fmtDate(addDays(mon, 6)), pos: i });
+    }
+  }
+
   // 2b. jours de la semaine
-  const weekdayOf = w => {
-    if (!w) return null;
-    if (w in WEEKDAYS) return { wd: WEEKDAYS[w], plural: false };
-    if (w.endsWith('s') && w.slice(0, -1) in WEEKDAYS) return { wd: WEEKDAYS[w.slice(0, -1)], plural: true };
-    return null;
-  };
+  const weekdayOf = weekdayOfTok;
+  // « toutes les semaines le lundi », « chaque semaine », « une fois par semaine » : simple répétition
+  let weeklyHint = false;
+  for (let i = 0; i < toks.length; i++) {
+    if (at(i) === 'semaines' && at(i - 1) === 'les' && at(i - 2) === 'toutes') { use(i, i - 1, i - 2); weeklyHint = true; }
+    else if (at(i) === 'semaine' && at(i - 1) === 'chaque') { use(i, i - 1); weeklyHint = true; }
+    else if (at(i) === 'semaine' && at(i - 1) === 'par' && at(i - 2) === 'fois' && ['une', 'un', '1'].includes(at(i - 3))) { use(i, i - 1, i - 2, i - 3); weeklyHint = true; }
+  }
+  let weekdayPair = null;   // « de vendredi à jeudi » (utile pour « décale … de X à Y »)
   const recurringDays = [];
+  if (intent._everyDay) recurringDays.push(0, 1, 2, 3, 4, 5, 6);
   for (let i = 0; i < toks.length; i++) {
     const w = at(i);
     if (!w) continue;
@@ -323,6 +486,7 @@ function parseMain(text, todayStr) {
     // « du lundi au vendredi », « de lundi à vendredi »
     if ((w === 'du' || w === 'de') && weekdayOf(at(i + 1)) && ['au', 'a'].includes(at(i + 2)) && weekdayOf(at(i + 3))) {
       const a = weekdayOf(at(i + 1)).wd, b = weekdayOf(at(i + 3)).wd;
+      weekdayPair = [a, b];
       for (let d = a; ; d = (d + 1) % 7) { recurringDays.push(d); if (d === b) break; }
       use(i, i + 1, i + 2, i + 3);
       if (at(i - 1) === 'jours' && at(i - 2) === 'les' && at(i - 3) === 'tous') use(i - 1, i - 2, i - 3);
@@ -333,11 +497,20 @@ function parseMain(text, todayStr) {
     const wk = weekdayOf(at(i));
     if (!wk) continue;
     const before = at(i - 1), before2 = at(i - 2);
-    const isRec = wk.plural || before === 'chaque' || (before === 'les' && before2 === 'tous') || before === 'les';
+    // « lundi 19/10 », « mercredi 21 » : le jour précise la date qui suit (vérifié plus loin)
+    if (!wk.plural && readDate(i + 1, true)) {
+      qualifiers[i + 1] = wk.wd;
+      use(i);
+      continue;
+    }
+    const nextIsProchain = at(i + 1) === 'prochain' || at(i + 1) === 'prochaine';
+    // « le lundi » sans date = chaque lundi (décision du 2026-12-06), comme « toutes les semaines le lundi »
+    const isRec = wk.plural || before === 'chaque' || (before === 'les' && before2 === 'tous') || before === 'les'
+      || ((before === 'le' || weeklyHint) && !nextIsProchain);
     if (isRec) {
       recurringDays.push(wk.wd);
       use(i);
-      if (before === 'les' || before === 'chaque') use(i - 1);
+      if (before === 'les' || before === 'chaque' || before === 'le') use(i - 1);
       if (before === 'les' && before2 === 'tous') use(i - 2);
       if (before === 'et' && recurringDays.length > 1) use(i - 1);
       continue;
@@ -369,9 +542,20 @@ function parseMain(text, todayStr) {
     }
     if (['week-end', 'weekend', 'we', 'w-e'].includes(w)) {
       const wd = mondayIdx(today);
-      const sat = wd === 6 ? today : addDays(today, (5 - wd + 7) % 7);
-      use(i); if (at(i - 1) === 'ce') use(i - 1);
-      dateSpecs.push({ type: 'range', start: fmtDate(sat), end: fmtDate(wd === 6 ? today : addDays(sat, 1)) }); continue;
+      if (at(i + 1) === 'prochain') {
+        // le samedi + dimanche qui suivent (strictement après aujourd'hui)
+        const sat = addDays(today, ((5 - wd + 7) % 7) || 7);
+        use(i, i + 1); if (at(i - 1) === 'le') use(i - 1);
+        dateSpecs.push({ type: 'range', start: fmtDate(sat), end: fmtDate(addDays(sat, 1)), pos: i }); continue;
+      }
+      if (at(i - 1) === 'ce') {
+        const sat = wd === 6 ? today : addDays(today, (5 - wd + 7) % 7);
+        use(i, i - 1);
+        dateSpecs.push({ type: 'range', start: fmtDate(sat), end: fmtDate(wd === 6 ? today : addDays(sat, 1)), pos: i }); continue;
+      }
+      // « astreinte le week-end » : ce week-end ou tous les week-ends ? (décision : on demande)
+      use(i); if (at(i - 1) === 'le') use(i - 1);
+      dateSpecs.push({ type: 'ask', message: 'Ce week-end seulement, ou tous les week-ends ?', pos: i }); continue;
     }
     if (w === 'semaine' && (at(i + 1) === 'prochaine')) {
       const mon = addDays(today, 7 - mondayIdx(today));
@@ -384,12 +568,44 @@ function parseMain(text, todayStr) {
       const unit = at(i + 2);
       if (n && unit) {
         let d = null;
-        if (/^jours?$/.test(unit)) d = addDays(today, n);
+        if (/^jours?$/.test(unit)) d = addDays(today, n === 15 ? 14 : n);   // « dans quinze jours » = 2 semaines
         else if (/^semaines?$/.test(unit)) d = addDays(today, 7 * n);
         else if (unit === 'mois') { d = new Date(today); d.setMonth(d.getMonth() + n); }
         if (d) { use(i, i + 1, i + 2); dateSpecs.push({ type: 'single', date: fmtDate(d) }); continue; }
       }
     }
+  }
+
+  // 2e. « à partir du X » (avec durée : « 3 jours à partir du 20/12 »), « jusqu'au X », « dès le X »
+  for (let i = 0; i < toks.length; i++) {
+    let start = -1, len = 0;
+    if (at(i) === 'a' && at(i + 1) === 'partir') { start = i; len = 2; if (['du', 'de', "d'", 'le'].includes(at(i + 2))) len = 3; }
+    else if (toks[i] && !toks[i].used && norm(toks[i].raw) === 'des' && toks[i].raw.toLowerCase() === 'dès') { start = i; len = 1; if (at(i + 1) === 'le') len = 2; }
+    if (start < 0) continue;
+    const d = readDate(start + len, true);
+    const wk = !d && weekdayOf(at(start + len));
+    if (!d && !(wk && !wk.plural)) continue;
+    use(...Array.from({ length: len + (d ? d.len : 1) }, (_, k) => start + k));
+    const spec = { type: 'from', pos: start };
+    if (d) spec.raw = d; else spec.date = fmtDate(addDays(today, (wk.wd - mondayIdx(today) + 7) % 7));
+    // durée juste avant : « (pendant|pour) 3 jours », « 2 semaines »
+    const unit = at(start - 1), nTok = at(start - 2);
+    const n = nTok && (/^\d+$/.test(nTok) ? +nTok : NUMBER_WORDS[nTok]);
+    if (n && unit && /^(jours?|nuits?|semaines?)$/.test(unit)) {
+      spec.days = /^semaines?$/.test(unit) ? 7 * n : n;
+      use(start - 1, start - 2);
+      if (['pendant', 'pour', 'durant'].includes(at(start - 3))) use(start - 3);
+    }
+    dateSpecs.push(spec);
+  }
+  for (let i = 0; i < toks.length; i++) {
+    if (!["jusqu'au", "jusqu'a", 'jusqua'].includes(at(i))) continue;
+    let p = i + 1;
+    if (at(p) === 'le') p++;
+    const d = readDate(p, true);
+    if (!d) continue;
+    use(...Array.from({ length: p - i + d.len }, (_, k) => i + k));
+    dateSpecs.push({ type: 'until', raw: d, pos: i });
   }
 
   // 2d. dates simples restantes (« le 07/10 », « 10 août », « 09/10/2027 »)
@@ -398,7 +614,7 @@ function parseMain(text, todayStr) {
     if (!dt) continue;
     use(...Array.from({ length: dt.len }, (_, k) => i + k));
     if (at(i - 1) === 'le' || at(i - 1) === 'pour') use(i - 1);
-    dateSpecs.push({ type: 'single', raw: dt, pos: i });
+    dateSpecs.push({ type: 'single', raw: dt, pos: i, expectWd: qualifiers[i] });
   }
   // Jours sans mois dans une énumération : « les 28 mai, 4, 10 et 11 juin », « le 12 et le 13 »
   for (let i = 0; i < toks.length; i++) {
@@ -406,7 +622,8 @@ function parseMain(text, todayStr) {
     const m = w && /^(\d{1,2})(er)?$/.exec(w);
     if (!m || +m[1] < 1 || +m[1] > 31) continue;
     const prev = toks[i - 1];
-    const prevOk = prev && (['le', 'les', 'et'].includes(prev.n) || (prev.used && (/^\d/.test(prev.n) || MONTHS[prev.n])));
+    const prevOk = prev && (['le', 'les', 'et'].includes(prev.n) || qualifiers[i] !== undefined
+      || (prev.used && (/^\d/.test(prev.n) || MONTHS[prev.n])));
     if (!prevOk) continue;
     use(i);
     if (prev && !prev.used && (prev.n === 'le' || prev.n === 'les')) prev.used = true;
@@ -415,7 +632,29 @@ function parseMain(text, todayStr) {
     const nextSp = withMonth.filter(sp => sp.pos > i).sort((a, b) => a.pos - b.pos)[0];
     const prevSp = withMonth.filter(sp => sp.pos < i).sort((a, b) => b.pos - a.pos)[0];
     const ref = nextSp || prevSp;
-    dateSpecs.push({ type: 'single', raw: { d: +m[1], m: ref ? ref.raw.m : null, y: ref ? ref.raw.y : null }, pos: i });
+    dateSpecs.push({ type: 'single', raw: { d: +m[1], m: ref ? ref.raw.m : null, y: ref ? ref.raw.y : null }, pos: i, expectWd: qualifiers[i] });
+  }
+
+  // 2f. mois : « en janvier », « de janvier », « tout le mois de janvier » ;
+  //     « fin décembre », « début janvier », « mi-janvier » : trop vague → question
+  for (let i = 0; i < toks.length; i++) {
+    let w = at(i);
+    if (!w) continue;
+    const mi = /^mi-(.+)$/.exec(w);
+    const mon = MONTHS[mi ? mi[1] : w];
+    if (!mon || (!mi && w.length <= 3)) continue;
+    const prev = at(i - 1), prev2 = at(i - 2);
+    const vague = mi ? 'Mi-' : prev === 'fin' || prev2 === 'fin' ? 'Fin' : prev === 'debut' || prev2 === 'debut' ? 'Début' : prev === 'mi' ? 'Mi-' : null;
+    const yr = at(i + 1) && /^\d{4}$/.test(at(i + 1)) ? +at(i + 1) : null;
+    use(i); if (yr) use(i + 1);
+    for (const k of [i - 1, i - 2, i - 3, i - 4]) {
+      if (['en', 'de', "d'", 'du', 'mois', 'le', 'tout', 'pendant', 'durant', 'fin', 'debut', 'mi'].includes(at(k))) use(k); else break;
+    }
+    if (vague) {
+      dateSpecs.push({ type: 'ask', message: `${vague}${vague === 'Mi-' ? '' : ' '}${MONTH_NAMES[mon - 1]} : quelles dates exactement ?`, pos: i });
+      continue;
+    }
+    dateSpecs.push({ type: 'month', m: mon, y: yr, pos: i });
   }
   // « inscription le » : un « le » final sans date
   if (at(toks.length - 1) === 'le') use(toks.length - 1);
@@ -425,6 +664,12 @@ function parseMain(text, todayStr) {
   for (let i = 0; i < toks.length; i++) {
     let w = at(i);
     if (!w) continue;
+    // code couleur « #8E44AD »
+    if (/^#[0-9a-f]{6}$/.test(w)) {
+      use(i); if (at(i - 1) === 'en') use(i - 1);
+      colors.push({ name: toks[i].raw.toUpperCase(), shade: null, target: 'pill', hex: toks[i].raw.toUpperCase() });
+      continue;
+    }
     let base = COLORS[w] ? w : COLOR_FORMS[w] || (w.endsWith('s') && (COLORS[w.slice(0, -1)] ? w.slice(0, -1) : COLOR_FORMS[w.slice(0, -1)])) || null;
     if (!base || !COLORS[base]) continue;
     // « or » est un mot courant : seulement après « en »
@@ -435,7 +680,10 @@ function parseMain(text, todayStr) {
     let shade = null;
     const after = at(i + len);
     if (after && SHADES[after]) { shade = SHADES[after]; len++; }
+    if (at(i + len) && VIVID.includes(at(i + len))) len++;   // « rouge vif » = rouge
     use(...Array.from({ length: len }, (_, k) => i + k));
+    // « pastille verte », « badge rouge » : pastille (cible par défaut)
+    for (const k of [i - 1, i - 2]) if (['pastille', 'pastilles', 'badge'].includes(at(k))) use(k);
     // cible : « fond », « en fond », « fond de case », « cases vertes »
     let target = 'pill';
     for (let k = Math.max(0, i - 4); k <= Math.min(toks.length - 1, i + len + 2); k++) {
@@ -443,7 +691,7 @@ function parseMain(text, todayStr) {
     }
     if (target === 'cell') toks.forEach((t, k) => { if (!t.used && t.n === 'de' && ['fond', 'case'].includes(toks[k - 1]?.n) ) t.used = true; });
     if (at(i - 1) === 'en') use(i - 1);
-    colors.push({ name: base, shade, target, hex: colorHex(hex, shade, target) });
+    colors.push({ name: comp ? `${base} ${toks[i + 1].n}` : base, shade, target, hex: colorHex(hex, shade, target) });
   }
   if (colors.length > 1) {
     const targets = new Set(colors.map(c => c.target));
@@ -455,6 +703,18 @@ function parseMain(text, todayStr) {
 
   // --- 4. verbes d'action ---
   let verb = null;
+  // « le foot passe au jeudi » : déplacement
+  for (let i = 0; i < toks.length; i++) {
+    if (['passe', 'passer', 'bascule'].includes(at(i)) && ['au', 'a', 'le'].includes(at(i + 1)) && weekdayOf(toks[i + 2]?.n)) { verb = 'move'; use(i, i + 1); }
+  }
+  // fin d'une règle : « se termine », « finit », « s'arrête », « arrête le foot », « prend fin »
+  for (let i = 0; i < toks.length; i++) {
+    if (END_VERBS.includes(at(i)) || (at(i) === 'prend' && at(i + 1) === 'fin')) {
+      verb = verb && verb !== 'end' ? 'conflict' : 'end';
+      use(i); if (at(i) === null && toks[i + 1]?.n === 'fin') use(i + 1);
+      if (['se', "s'"].includes(at(i - 1))) use(i - 1);
+    }
+  }
   for (let i = 0; i < toks.length; i++) {
     const w = at(i);
     if (!w) continue;
@@ -462,27 +722,47 @@ function parseMain(text, todayStr) {
     if (REMOVE_VERBS.includes(base)) verb = verb && verb !== 'remove' ? 'conflict' : 'remove';
     else if (MOVE_VERBS.includes(base)) verb = verb && verb !== 'move' ? 'conflict' : 'move';
     else if (RENAME_VERBS.includes(base)) verb = 'rename';
-    else if (CHANGE_VERBS.includes(base)) { if (!verb) verb = 'change'; }
+    else if (CHANGE_VERBS.includes(base)) { if (!verb) verb = 'change'; else if (verb === 'move') { /* « passe au jeudi » */ } }
     else if (ADD_VERBS.includes(base)) { if (!verb) verb = 'add'; }
     else continue;
     use(i);
   }
-  // « pas de foot le 23/10 », « pas d'astreinte samedi » : retirer cette occurrence
+  // Négations : « pas de foot le 23/10 », « plus de foot », « pas foot », « j'ai plus foot »,
+  // « je n'ai pas foot » → retirer cette occurrence. « pas si », « plus tard » ne comptent pas.
   for (let i = 0; i < toks.length; i++) {
-    if (at(i) === 'pas' && (at(i + 1) === 'de' || at(i + 1) === "d'")) { verb = verb && verb !== 'remove' ? 'conflict' : 'remove'; use(i, i + 1); }
+    if (at(i) !== 'pas' && at(i) !== 'plus') continue;
+    const nx = at(i + 1);
+    if (!nx || NOT_NEGATION.includes(nx) || /^\d/.test(nx)) continue;
+    verb = verb && verb !== 'remove' && verb !== 'end' ? 'conflict' : (verb || 'remove');
+    use(i); if (nx === 'de' || nx === "d'") use(i + 1);
+    intent._negation = true;
+  }
+  // « au lieu de / du X » : X est ce qu'on remplace (déplacement)
+  let insteadAt = -1;
+  for (let i = 0; i < toks.length; i++) {
+    if (at(i) === 'lieu' && at(i - 1) === 'au') {
+      insteadAt = i; use(i, i - 1); if (['de', 'du', "d'"].includes(at(i + 1))) use(i + 1);
+      verb = 'move';
+    }
   }
   if (verb === 'conflict') intent.aiReason = 'actions contradictoires';
 
   // --- 5. vacances, « X en vacances », moi ---
   let vacationIdx = -1, enVacances = false;
   for (let i = 0; i < toks.length; i++) {
+    if (at(i) === 'repos' && (at(i + 1) === 'post-garde' || (['de', 'post'].includes(at(i + 1)) && ['garde', 'securite'].includes(at(i + 2))))) continue;
     if (at(i) && VACATION_WORDS.includes(at(i))) {
       vacationIdx = i; use(i);
       if (at(i - 1) === 'en') { use(i - 1); enVacances = true; }   // « X en vacances »
     }
   }
   // « vas » (3 lettres) jamais corrigé seul ; mais « retire les vas … du X au Y » : contexte = vacances
-  const hasMoi = toks.some(t => t.n === 'moi' || /-moi$/.test(t.n));
+  let hasMoi = toks.some(t => t.n === 'moi' || /-moi$/.test(t.n));
+  if (vacationIdx >= 0) {
+    for (let i = 0; i < toks.length; i++) {
+      if (PERSONAL_VERBS.includes(at(i))) { use(i); hasMoi = true; if (['je', "j'"].includes(at(i - 1))) use(i - 1); }
+    }
+  }
 
   // --- 6. libellé : ce qui reste, sans les mots de remplissage ---
   const segments = [];
@@ -495,8 +775,9 @@ function parseMain(text, todayStr) {
   const words = [];
   for (let seg of segments) {
     seg = seg.filter(t => !ALWAYS_DROP.has(t.n) && t.n !== 'moi' && !/-moi$/.test(t.n));
-    while (seg.length && FILLERS.has(seg[0].n)) seg = seg.slice(1);
-    while (seg.length && FILLERS.has(seg[seg.length - 1].n)) seg = seg.slice(0, -1);
+    const filler = t => FILLERS.has(t.n) && !isAcronym(t);   // « cours DES » : le sigle reste
+    while (seg.length && filler(seg[0])) seg = seg.slice(1);
+    while (seg.length && filler(seg[seg.length - 1])) seg = seg.slice(0, -1);
     words.push(...seg);
   }
   intent.label = words.length ? words.map(t => t.raw).join(' ') : null;
@@ -506,9 +787,11 @@ function parseMain(text, todayStr) {
   if (vacationIdx >= 0) intent.kind = 'vacation';
   const labelN = ` ${leftover.join(' ')} `;
   if (intent.kind !== 'vacation' && intent.label) {
-    const isWork = WORK_WORDS.some(w => labelN.includes(` ${w} `));
+    const isWork = WORK_WORDS.some(w => labelN.includes(` ${w} `)) || words.some(t => t.raw === 'DES');
     const isLeisure = LEISURE_WORDS.some(w => labelN.includes(` ${w} `));
-    if (GARDE_WORDS.some(w => labelN.includes(` ${w} `))) {
+    if (REST_AFTER_GARDE.some(w => labelN.includes(w))) {
+      // « repos de garde » : neutre
+    } else if (GARDE_WORDS.some(w => labelN.includes(` ${w} `))) {
       intent.kind = 'work';
       intent.subkind = 'garde';
     } else if (isWork && !isLeisure) {
@@ -526,16 +809,35 @@ function parseMain(text, todayStr) {
   if (aiWord) intent.aiReason = `mot « ${aiWord} »`;
   if (/\bsur (deux|2|trois|3)\b/.test(leftover.join(' ')) || toks.some((t, i) => t.n === 'sur' && /^(deux|2|trois|3)$/.test(toks[i + 1]?.n || ''))) intent.aiReason = 'fréquence (un sur deux)';
   if (words.length > 8) intent.aiReason = 'phrase longue';
+  const guard = words.find(t => GUARD_WORDS.has(t.n) && !isAcronym(t));
+  if (guard && !intent.aiReason) intent.aiReason = `mot non compris « ${guard.raw} »`;
 
   // --- 9. résolution des dates (années) ---
+  // « au lieu de X » : X est ce qu'on déplace, le reste est la destination
+  if (insteadAt >= 0) {
+    const src = dateSpecs.filter(sp => (sp.pos ?? -1) > insteadAt);
+    for (const sp of src) dateSpecs.splice(dateSpecs.indexOf(sp), 1);
+    if (src[0] && src[0].weekday !== undefined) intent._moveFrom = { weekday: src[0].weekday };
+    else if (src[0]) { const r = resolveDates([src[0]], [], today, false); if (r.date) intent._moveFrom = { date: r.date.date || r.date.start }; }
+  }
+  // « décale le foot de vendredi à jeudi »
+  if (verb === 'move' && weekdayPair) {
+    intent._moveFrom = { weekday: weekdayPair[0] };
+    intent._moveTo = { weekday: weekdayPair[1] };
+    recurringDays.length = 0;
+  }
   const resolved = resolveDates(dateSpecs, recurringDays, today, verb === 'remove');
   if (resolved.error) intent.aiReason = resolved.error;
+  if (resolved.ask) intent.ask = resolved.ask;
   intent.date = resolved.date;
+  intent._from = resolved.from || null;
   intent._candidates = resolved.candidates;
   intent._weekday = dateSpecs.find(s => s.weekday !== undefined)?.weekday;
+  if (intent.date && intent.date.type === 'recurring' && intent.date.weekdays.length === 1) intent._weekday ??= intent.date.weekdays[0];
 
   // --- 10. action ---
-  if (verb === 'remove') intent.action = 'remove';
+  if (verb === 'end') intent.action = 'end';
+  else if (verb === 'remove') intent.action = 'remove';
   else if (verb === 'move') { intent.action = 'modify'; intent.change = { type: 'move' }; }
   else if (verb === 'rename') { intent.action = 'modify'; intent.change = { type: 'rename' }; }
   else if (intent.color && !intent.date && (verb === 'change' || leftover.length === 0 || toks.some(t => t.n === 'couleur'))) {
@@ -549,7 +851,7 @@ function parseMain(text, todayStr) {
 // Années : date sans année = prochaine occurrence (aujourd'hui inclus). Plage : celle dont
 // la fin n'est pas encore passée. Pour une suppression, toutes les années proches sont
 // proposées (l'événement existant tranchera).
-function resolveDates(specs, recurringDays, today, isRemove) {
+function resolveDates(specsIn, recurringDays, today, isRemove) {
   const todayStr = fmtDate(today);
   const y0 = today.getFullYear();
   const singleOf = (raw, y) => (dateOk(y, raw.m, raw.d) ? ymd(y, raw.m, raw.d) : null);
@@ -573,7 +875,6 @@ function resolveDates(specs, recurringDays, today, isRemove) {
     const next = cands.slice(0, 2).find(r => r.end >= todayStr) || cands[0];
     return { range: next, candidates: cands };
   };
-
   // Jour sans mois (« le 12 ») : prochaine occurrence de ce jour du mois, aujourd'hui inclus
   const nextDayOfMonth = d => {
     for (let k = 0; k < 13; k++) {
@@ -585,44 +886,102 @@ function resolveDates(specs, recurringDays, today, isRemove) {
     }
     return null;
   };
+  const resolveRaw = raw => (raw.m ? nextSingle(raw).date : nextDayOfMonth(raw.d));
+  // « lundi 20/10 » alors que le 20/10 est un mardi : on demande
+  let mismatch = null;
+  const checkWd = (ds, wd) => {
+    if (wd === undefined || !ds || mismatch) return;
+    const real = mondayIdx(parseDate(ds));
+    if (real !== wd) {
+      const d = parseDate(ds);
+      mismatch = `Le ${WEEKDAY_NAMES[real]} ${d.getDate()} ${MONTH_NAMES[d.getMonth()]} n'est pas un ${WEEKDAY_NAMES[wd]} : quelle date voulez-vous ?`;
+    }
+  };
+
+  const ask = specsIn.find(s => s.type === 'ask');
+  if (ask) return { ask: ask.message, date: null };
+
+  // Formes particulières ramenées à des plages
+  const fromSp = specsIn.find(s => s.type === 'from');
+  const untilSp = specsIn.find(s => s.type === 'until');
+  const monthSp = specsIn.find(s => s.type === 'month');
+  let fromDate = fromSp ? (fromSp.date || resolveRaw(fromSp.raw)) : null;
+  let untilDate = untilSp ? resolveRaw(untilSp.raw) : null;
+  if (fromDate && untilDate && untilDate < fromDate) {
+    const u = parseDate(untilDate); u.setFullYear(u.getFullYear() + 1); untilDate = fmtDate(u);
+  }
+  let monthRange = null;
+  if (monthSp) {
+    const y = monthSp.y || (monthSp.m >= today.getMonth() + 1 ? y0 : y0 + 1);
+    monthRange = { start: ymd(y, monthSp.m, 1), end: fmtDate(new Date(y, monthSp.m, 0)) };
+  }
+  const specs = specsIn.filter(s => !['from', 'until', 'month'].includes(s.type)).map(sp => {
+    if (sp.type !== 'week') return sp;
+    const d = parseDate(resolveRaw(sp.raw));
+    const mon = addDays(d, -mondayIdx(d));
+    return { type: 'range', start: fmtDate(mon), end: fmtDate(addDays(mon, 6)), pos: sp.pos };
+  });
+  if (fromSp && fromSp.days) {
+    specs.push({ type: 'range', start: fromDate, end: fmtDate(addDays(parseDate(fromDate), fromSp.days - 1)), pos: fromSp.pos });
+    fromDate = null;
+  }
+
   const singles = specs.filter(s => s.type === 'single').sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0));
   const ranges = specs.filter(s => s.type === 'range');
-  if (!recurringDays.length && singles.length + ranges.length > 1) {
-    const items = [...singles, ...ranges].sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0)).map(sp => {
-      if (sp.type === 'range') return sp.start ? { type: 'range', start: sp.start, end: sp.end } : (r => r && { type: 'range', ...r })(rangeOf(sp.a, sp.b).range);
-      if (sp.date) return { type: 'single', date: sp.date };
-      const d = sp.raw.m ? nextSingle(sp.raw).date : nextDayOfMonth(sp.raw.d);
-      return d && { type: 'single', date: d };
-    });
-    if (items.some(x => !x)) return { error: 'date invalide', date: null };
-    return { date: { type: 'multiple', items } };
-  }
+  const rangeItem = sp => {
+    if (sp.start) return { type: 'range', start: sp.start, end: sp.end };
+    const r = rangeOf(sp.a, sp.b).range;
+    if (!r) return null;
+    checkWd(r.start, sp.a.expectWd); checkWd(r.end, sp.b.expectWd);
+    return { type: 'range', ...r };
+  };
+  const singleItem = sp => {
+    const d = sp.date || resolveRaw(sp.raw);
+    checkWd(d, sp.expectWd);
+    return d && { type: 'single', date: d };
+  };
 
   if (recurringDays.length) {
     const date = { type: 'recurring', weekdays: [...new Set(recurringDays)].sort() };
     if (ranges[0]) {
-      const r = ranges[0].a ? rangeOf(ranges[0].a, ranges[0].b).range : ranges[0];
+      const r = rangeItem(ranges[0]);
       if (r) { date.start = r.start; date.end = r.end; }
-    }
+    } else if (monthRange) { date.start = monthRange.start; date.end = monthRange.end; }
+    else if (fromDate || untilDate) { date.start = fromDate || null; date.end = untilDate || null; }
     if (singles.length) return { error: 'récurrence et date', date };
-    return { date };
+    return mismatch ? { ask: mismatch, date: null } : { date };
+  }
+  if (singles.length + ranges.length > 1) {
+    const items = [...singles, ...ranges].sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0)).map(sp => (sp.type === 'range' ? rangeItem(sp) : singleItem(sp)));
+    if (items.some(x => !x)) return { error: 'date invalide', date: null };
+    return mismatch ? { ask: mismatch, date: null } : { date: { type: 'multiple', items } };
   }
   if (ranges[0]) {
     if (ranges[0].start) return { date: { type: 'range', start: ranges[0].start, end: ranges[0].end } };
     const r = rangeOf(ranges[0].a, ranges[0].b);
     if (!r.range) return { error: 'date invalide', date: null };
+    checkWd(r.range.start, ranges[0].a.expectWd); checkWd(r.range.end, ranges[0].b.expectWd);
+    if (mismatch) return { ask: mismatch, date: null };
     return { date: { type: 'range', ...r.range }, candidates: isRemove ? r.candidates.map(c => ({ type: 'range', ...c })) : null };
   }
   if (singles[0]) {
-    if (singles[0].date) return { date: { type: 'single', date: singles[0].date } };
-    if (!singles[0].raw.m) {
-      const d = nextDayOfMonth(singles[0].raw.d);
+    const sp = singles[0];
+    if (sp.date) { checkWd(sp.date, sp.expectWd); return mismatch ? { ask: mismatch, date: null } : { date: { type: 'single', date: sp.date } }; }
+    if (!sp.raw.m) {
+      const d = nextDayOfMonth(sp.raw.d);
+      checkWd(d, sp.expectWd);
+      if (mismatch) return { ask: mismatch, date: null };
       return d ? { date: { type: 'single', date: d } } : { error: 'date invalide', date: null };
     }
-    const s = nextSingle(singles[0].raw);
+    const s = nextSingle(sp.raw);
     if (!s.date) return { error: 'date invalide', date: null };
+    checkWd(s.date, sp.expectWd);
+    if (mismatch) return { ask: mismatch, date: null };
     return { date: { type: 'single', date: s.date }, candidates: isRemove ? s.candidates.map(d => ({ type: 'single', date: d })) : null };
   }
+  if (monthRange) return { date: { type: 'range', ...monthRange } };
+  if (untilDate) return { date: { type: 'range', start: fromDate || todayStr, end: untilDate } };
+  if (fromDate) return { date: null, from: fromDate };
   return { date: null };
 }
 
@@ -643,7 +1002,9 @@ export function describeDate(date) {
   const days = w === '0,1,2,3,4,5,6' ? 'tous les jours' : w === '0,1,2,3,4' ? 'en semaine (du lundi au vendredi)'
     : w === '5,6' ? 'chaque week-end'
     : 'chaque ' + date.weekdays.map(x => WEEKDAY_NAMES[x]).join(', ').replace(/, ([^,]*)$/, ' et $1');
-  return days + (date.start ? ` du ${frDate(date.start)} au ${frDate(date.end)}` : '');
+  const bounds = date.start && date.end ? ` du ${frDate(date.start)} au ${frDate(date.end)}`
+    : date.start ? ` à partir du ${frDate(date.start)}` : date.end ? ` jusqu'au ${frDate(date.end)}` : '';
+  return days + bounds;
 }
 const colorLabel = c => c ? `${c.target === 'cell' ? 'fond ' : ''}${c.name}${c.shade ? ' ' + ({ fonce: 'foncé' }[c.shade] || c.shade) : ''}` : '';
 
@@ -720,10 +1081,58 @@ function splitRange(start, end, excluded) {
 }
 const sameDays = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
+// Annuler la dernière action (« annule », « oups annule »…) — décision du 2026-12-06
+const UNDO_PHRASES = new Set(['annule', 'annuler', 'annule ca', 'annule ça', 'oups annule', 'oups', 'annule la derniere',
+  'annule la derniere action', 'annuler la derniere action', 'retour en arriere', 'defais', 'defaire', 'undo',
+  'annule ce que je viens de faire', 'non annule', 'annule stp', 'annule svp']);
+const QUESTION_RE = /^(qu'|qu |quand\b|combien\b|comment\b|pourquoi\b|quel|est-ce\b|est ce\b|ou est\b|ou sont\b|c'est quand\b|a quelle\b|ai-je\b)/;
+// Rythmes que les données ne savent pas encore stocker
+const UNSUPPORTED_RE = [
+  /\btous les (\d+|deux|trois|quatre|quinze) (jours|semaines|mois)\b/, /\b(un|une) (\S+ )?sur (deux|2|trois|3|quatre|4)\b/,
+  /\bsemaines? (paires?|impaires?)\b/, /\b(tous les|chaque) (mois|ans|annees?)\b/, /\bde chaque mois\b/,
+  /\btous les \d+ du mois\b/, /\b(une|1) fois par (mois|an)\b/, /\b(mensuel|annuel|bimensuel)/,
+];
+const UNSUPPORTED_MSG = "Ce rythme n'est pas encore possible (tous les 15 jours, une semaine sur deux, tous les mois, tous les ans). "
+  + 'Ajoutez les dates une par une, par exemple « foot le 12/11 et le 26/11 ».';
+
+// Une phrase peut contenir plusieurs consignes : « foot vendredi et tennis mardi ».
+// On la coupe seulement si CHAQUE morceau est compris seul (sinon c'est une seule consigne,
+// par exemple « garde le 12/11 et le 26/11 »). Les morceaux s'enchaînent sur le même état.
 export function interpret(text, state, todayStr) {
+  const t = (text || '').trim();
+  const nt = norm(t).replace(/[’`]/g, "'").replace(/[!.\s]+$/, '').replace(/\s+/g, ' ');
+  if (UNDO_PHRASES.has(nt)) return { status: 'undo', intent: { action: 'undo' }, summary: 'Annulé.' };
+  if (/\?\s*$/.test(t) || QUESTION_RE.test(nt)) {
+    return { status: 'missing', intent: { action: 'question' }, message: 'Je ne sais pas encore répondre aux questions. Pour ajouter quelque chose, écrivez par exemple « foot vendredi ».' };
+  }
+  const splits = [/\s*[,;]\s*|\s+(?:et|puis)\s+/i, /\s+(?:et|puis)\s+/i, /\s*[,;]\s*/];
+  for (const re of splits) {
+    const parts = t.split(re).map(x => x.trim()).filter(Boolean);
+    if (parts.length < 2) continue;
+    let st = state;
+    const results = [];
+    for (const part of parts) {
+      const r = interpretOne(part, st, todayStr);
+      // chaque morceau doit être une vraie consigne : un nom avec des lettres (« 10 » seul n'en est pas une)
+      if (r.status !== 'ok' || (!(r.intent.label && /\p{L}/u.test(r.intent.label)) && r.intent.kind !== 'vacation')) break;
+      results.push(r);
+      st = applyActions(st, r.actions).newState;
+    }
+    if (results.length === parts.length) {
+      return { status: 'ok', intent: { action: 'several', parts: results.map(r => r.intent) },
+        actions: results.flatMap(r => r.actions), summary: results.map(r => r.summary).join(' · ') };
+    }
+  }
+  return interpretOne(t, state, todayStr);
+}
+
+function interpretOne(text, state, todayStr) {
+  const nt = norm(text).replace(/[’`]/g, "'");
+  if (UNSUPPORTED_RE.some(re => re.test(nt))) return { status: 'missing', intent: { action: 'unsupported' }, message: UNSUPPORTED_MSG };
   const intent = parsePhrase(text || '', todayStr);
   const out = (status, extra) => ({ status, intent, ...extra });
   if (intent.aiReason) return out('ai', { reason: intent.aiReason });
+  if (intent.ask) return out('missing', { message: intent.ask });
 
   // Note : « note pour le 10 juin : appeler le secrétariat »
   const noteM = /^\s*(?:ajoute\s+(?:une\s+)?)?note\s+(?:pour\s+)?(.+?)\s*:\s*(.+)$/i.exec(text || '');
@@ -740,6 +1149,27 @@ export function interpret(text, state, todayStr) {
 
   const { color, label, kind } = intent;
   const vacCat = (state.categories || []).find(c => c.kind === 'vacation');
+
+  // ---------- FIN D'UNE RÈGLE : « Montalvo se termine le 30/04 », « arrête le foot »,
+  //            « plus de foot à partir du 01/01 » ----------
+  const endRule = (cat, endDate) => {
+    const rules = (state.recurringRules || []).filter(r => r.categoryId === cat.id);
+    if (!rules.length) return out('missing', { message: `« ${cat.name} » n'a pas de jours récurrents à arrêter.` });
+    return out('ok', { actions: rules.map(r => ({ type: 'end_rule', ruleId: r.id, endDate })),
+      summary: `${capital(cat.name)} s'arrête : dernier jour le ${frDate(endDate)}` });
+  };
+  const yesterday = fmtDate(addDays(parseDate(todayStr), -1));
+  if (intent.action === 'end') {
+    const cat = findCategory(state, label);
+    if (!label) return out('missing', { message: 'Qu\'est-ce qui s\'arrête ?' });
+    if (!cat) return out('missing', { message: `Je ne trouve pas « ${label} ».` });
+    if (intent.date && intent.date.type !== 'single') return out('ai', { reason: 'fin de règle avec plage' });
+    return endRule(cat, intent.date ? intent.date.date : yesterday);
+  }
+  if (intent.action === 'remove' && !intent.date && intent._from && intent._negation) {
+    const cat = findCategory(state, label);
+    if (cat) return endRule(cat, fmtDate(addDays(parseDate(intent._from), -1)));
+  }
 
   // ---------- SUPPRESSION (dont « pas de foot le 23/10 ») ----------
   if (intent.action === 'remove') {
@@ -788,6 +1218,16 @@ export function interpret(text, state, todayStr) {
     return out('ok', { actions, summary: `Retiré : ${name}, ${describeDate(found.length === 1 ? found[0] : { type: 'multiple', items: found })}` });
   }
 
+  // ---------- RENOMMER : « renomme foot en football » ----------
+  if (intent.action === 'modify' && intent.change.type === 'rename') {
+    const m = /renomm\S*\s+(?:le |la |les |l'|l’)?(.+?)\s+(?:en|par|→|->)\s+(.+)$/i.exec(text || '');
+    if (!m) return out('missing', { message: 'Écrivez par exemple « renomme foot en football ».' });
+    const cat = findCategory(state, m[1].trim());
+    if (!cat) return out('missing', { message: `Je ne trouve pas « ${m[1].trim()} ».` });
+    const newName = m[2].trim().replace(/[.!]+$/, '');
+    return out('ok', { actions: [{ type: 'update_category', name: cat.name, newName }], summary: `Renommé : ${cat.name} → ${newName}` });
+  }
+
   // ---------- MODIFICATION ----------
   if (intent.action === 'modify') {
     const date = intent.date;
@@ -799,11 +1239,35 @@ export function interpret(text, state, todayStr) {
       return out('missing', { message: `Changer une couleur n'est pas encore possible : ${cat.name} ${keepsColor(cat)}.` });
     }
     if (intent.change.type === 'move') {
-      if (!date || date.type !== 'single') return out('missing', { message: `Quand déplacer « ${cat.name} » ?` });
       const rules = (state.recurringRules || []).filter(r => r.categoryId === cat.id);
-      if (rules.length === 1 && intent._weekday !== undefined) {
-        return out('ok', { actions: [{ type: 'move_rule', ruleId: rules[0].id, weekdays: [intent._weekday] }], summary: `Déplacé : ${cat.name}, chaque ${WEEKDAY_NAMES[intent._weekday]}` });
+      const fromWd = intent._moveFrom && intent._moveFrom.weekday;
+      const toWd = intent._moveTo ? intent._moveTo.weekday : intent._weekday;
+      // Jour de la règle : « foot jeudi au lieu de vendredi », « décale le foot de vendredi à jeudi »
+      if (toWd !== undefined && fromWd !== undefined) {
+        const rule = rules.find(r => (r.weekdays || []).includes(fromWd));
+        if (!rule) return out('missing', { message: `« ${cat.name} » n'a pas lieu le ${WEEKDAY_NAMES[fromWd]}.` });
+        const weekdays = [...new Set(rule.weekdays.map(w => (w === fromWd ? toWd : w)))].sort();
+        return out('ok', { actions: [{ type: 'move_rule', ruleId: rule.id, weekdays }], summary: `Déplacé : ${cat.name}, ${WEEKDAY_NAMES[fromWd]} → ${WEEKDAY_NAMES[toWd]}` });
       }
+      // Une occurrence : « déplace le foot du 23/10 au 24/10 », « foot le 24/10 au lieu du 23/10 »
+      const fromDate = intent._moveFrom && intent._moveFrom.date ? intent._moveFrom.date : (date && date.type === 'range' ? date.start : null);
+      const toDate = date && date.type === 'range' && !(intent._moveFrom && intent._moveFrom.date) ? date.end : (date && date.date);
+      if (fromDate && toDate) {
+        const rule = rules.find(r => ruleActiveOn(r, fromDate) && !(r.exceptions || []).includes(fromDate));
+        if (rule) {
+          return out('ok', { actions: [{ type: 'add_rule_exceptions', ruleId: rule.id, dates: [fromDate] },
+            { type: 'add_event', categoryName: cat.name, label: cat.name, startDate: toDate, endDate: toDate }],
+            summary: `Déplacé : ${cat.name} du ${frDate(fromDate)} au ${frDate(toDate)}` });
+        }
+        const ev = (state.events || []).find(e => e.categoryId === cat.id && overlaps(e, fromDate, fromDate));
+        if (ev) return out('ok', { actions: [{ type: 'move_event', eventId: ev.id, date: toDate }], summary: `Déplacé : ${cat.name} du ${frDate(fromDate)} au ${frDate(toDate)}` });
+        return out('missing', { message: `Il n'y a pas de ${cat.name} le ${frDate(fromDate)} : rien n'a été déplacé.` });
+      }
+      // « décale le foot au jeudi », « le foot passe au jeudi » : règle à un seul jour
+      if (toWd !== undefined && rules.length === 1) {
+        return out('ok', { actions: [{ type: 'move_rule', ruleId: rules[0].id, weekdays: [toWd] }], summary: `Déplacé : ${cat.name}, chaque ${WEEKDAY_NAMES[toWd]}` });
+      }
+      if (!date || date.type !== 'single') return out('missing', { message: `Quand déplacer « ${cat.name} » ?` });
       const nextEv = (state.events || []).filter(e => e.categoryId === cat.id && (e.endDate || e.startDate) >= todayStr)
         .sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
       if (nextEv) return out('ok', { actions: [{ type: 'move_event', eventId: nextEv.id, date: date.date }], summary: `Déplacé : ${cat.name} au ${frDate(date.date)}` });
@@ -829,6 +1293,9 @@ export function interpret(text, state, todayStr) {
   }
 
   // ---------- AJOUT ----------
+  if (!intent.date && intent._from) {
+    return out('missing', { message: `Jusqu'à quand, à partir du ${frDate(intent._from)} ?` });
+  }
   let date = intent.date;
   // Fond de case seul (« en fond vert les lundis ») : ni catégorie, ni pastille
   const backgroundOnly = !label && kind !== 'vacation' && color && color.target === 'cell';
@@ -898,7 +1365,8 @@ export function interpret(text, state, todayStr) {
   // Heure : pas encore de champ dédié dans les données → ajoutée au libellé des événements ponctuels
   const hm = t => t.replace(/^0(\d)/, '$1').replace(':00', 'h').replace(':', 'h');   // 09:00 → 9h, 14:30 → 14h30
   const timeTxt = intent.time ? ' ' + hm(intent.time.start) + (intent.time.end ? '-' + hm(intent.time.end) : '') : '';
-  const evLabel = (kind === 'vacation' ? (label || 'Vacances') : (label || catName)) + timeTxt;
+  const momentTxt = intent.moment ? ` (${intent.moment})` : '';
+  const evLabel = (kind === 'vacation' ? (label || 'Vacances') : (label || catName)) + momentTxt + timeTxt;
 
   if (date.type === 'recurring') {
     // « foot tous les vendredis sauf le 23/10 » alors que la règle existe : on lui ajoute l'exception
@@ -910,7 +1378,7 @@ export function interpret(text, state, todayStr) {
         summary: `Exception ajoutée : ${catName}, ${ruleExceptions.length === 1 ? 'le ' + frDate(ruleExceptions[0]) : ruleExceptions.length + ' jours'}` });
     }
     const a = { type: 'add_recurring', categoryName: catName, weekdays: date.weekdays };
-    if (date.start) { a.startDate = date.start; a.endDate = date.end; }
+    if (date.start || date.end) { a.startDate = date.start || null; a.endDate = date.end || null; }
     if (ruleExceptions.length) a.exceptions = ruleExceptions;
     Object.assign(a, own);
     actions.push(a);
@@ -919,7 +1387,7 @@ export function interpret(text, state, todayStr) {
       actions.push({ type: 'add_event', categoryName: catName, label: evLabel, startDate: startOf(it), endDate: endOf(it), ...own });
     }
   }
-  const parts = [kind === 'vacation' ? (label ? `vacances (${label})` : 'vacances') : label, describeDate(date)];
+  const parts = [kind === 'vacation' ? (label ? `vacances (${label})` : 'vacances') : label + momentTxt, describeDate(date)];
   if (intent.time) parts.push(timeTxt.trim());
   if (color) parts.push(existingCat ? `${colorLabel(color)} (cet événement seulement)` : colorLabel(color));
   if (ruleExceptions.length) parts.push(`sauf ${ruleExceptions.length === 1 ? 'le ' + frDate(ruleExceptions[0]) : ruleExceptions.length + ' jours'}`);

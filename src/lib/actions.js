@@ -196,6 +196,12 @@ export function applyActions(state, actions) {
         }
         break;
       }
+      // Fin d'une règle (« Montalvo se termine le 30/04 », « arrête le foot ») : le passé reste
+      case 'end_rule': {
+        const r = s.recurringRules.find(x => x.id === a.ruleId);
+        if (r) { r.endDate = a.endDate; changed = true; }
+        break;
+      }
       // Ajoute des dates d'exception à une règle existante (« … sauf le 23/10 »)
       case 'add_rule_exceptions': {
         const r = s.recurringRules.find(x => x.id === a.ruleId);
