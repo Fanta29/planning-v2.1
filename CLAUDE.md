@@ -135,6 +135,31 @@ Modèle de données (`planning_state_v21`) :
   stage, internat, externat. « cours de sport / piano… » = loisir (neutre).
 - **Mots des vacances** : vacances, vacance, vacs, vac, congés, congé, CP, repos (casse et
   accents ignorés). Mots de 3 lettres ou moins jamais corrigés à l'aveugle (« vas »).
+- **Décisions du 2026-12-06** (lot A/B/C validé par l'utilisateur) :
+  - C1 « foot le lundi » (sans date) = chaque lundi ; « lundi » seul = le prochain.
+  - C2 off, RTT, jour off, pont, récup : PAS des vacances (neutres).
+  - C3 « repos de garde » / « repos post-garde » : neutre (ni vacances, ni travail).
+  - C4 « X le week-end » : question « Ce week-end seulement, ou tous les week-ends ? » ;
+    « ce week-end » = ce week-end ; « le week-end prochain » = samedi + dimanche suivants.
+  - C5 « dans quinze jours » / « dans 15 jours » = 14 jours.
+  - C6 « fin / début / mi- + mois » : question (trop vague).
+  - C7 « la semaine du 21/12 » = lundi → dimanche ; « cette semaine » aussi.
+  - C8 « arrête le foot » : la règle s'arrête hier (plus de foot à partir d'aujourd'hui), le
+    passé reste. « X se termine / finit le … » : dernier jour = cette date.
+    « plus de X à partir du … » : dernier jour = la veille.
+  - C9 « annule » seul (et variantes) = bouton Annuler.
+  - C10 travail : bloc, HDJ, hôpital de jour, consultations, urgences, SAU, réa, DES
+    (en majuscules), contre-visite ; demi-garde = garde.
+  - Négations « plus de X le … », « pas X le … », « je n'ai pas X le … » = « pas de X le … ».
+  - Plusieurs consignes dans une phrase (« foot vendredi et tennis mardi ») : découpées
+    seulement si chaque morceau est compris seul avec un nom.
+  - Jour + date (« lundi 19/10 ») = une seule date ; si le jour ne correspond pas : question.
+  - Moments (matin, midi, après-midi, soir) ajoutés au libellé : « foot (soir) ».
+  - Sigles en majuscules jamais effacés (« cours DES »).
+  - Questions (« qu'est-ce que j'ai demain ? ») : message « je ne sais pas encore répondre ».
+  - **Garde-fou** : un mot de grammaire ou de temps non traité qui reste dans le libellé
+    (suis, passe, plus, pas, lieu, prochain, mois, peut-être, faut…, liste `GUARD_WORDS`)
+    → jamais d'ajout silencieux : IA (ou question hors ligne).
 
 ## Avancement V2.2
 
@@ -183,6 +208,10 @@ Modèle de données (`planning_state_v21`) :
 - [x] Bouton d'export publié en production le 2026-12-06 (`main` = `claude/export-production`),
       à la demande de l'utilisateur. Puis `main` fusionné dans la V2.2 (conflit App.jsx : version
       V2.2 gardée). Tests de migration V2.1.1 → V2.2 : `src/lib/storage.test.js`.
+- [x] Lot « toutes les façons d'écrire » (2026-12-06) : sonde de ~180 phrases, ~20 erreurs
+      silencieuses corrigées, formes nouvelles (dates 7-12 / 07.12 / 20-27/12, entre…et,
+      mois, semaines, fêtes, abréviations lun/mar/…/tlj/ds/dem/sem pro, renommer, jusqu'au,
+      à partir du, durées), décisions C1–C10, garde-fou. 244 tests.
 - [ ] Mise en production de la V2.2 (choix de l'utilisateur le 2026-12-06 : « toute la V2.2,
       sauvegarde d'abord ») : attendre qu'il ait exporté ses données depuis l'app habituelle.
       Modèles Gemini revérifiés le 2026-12-06 : 3.5-flash-lite et 3.8-flash toujours en service ;
@@ -216,6 +245,10 @@ jetons de réflexion et les démarrages à froid).
   (« 19:00 » ou « 09:00-12:00 »), affiché devant le nom (« 19h foot »). Le parser reconnaît
   déjà « à 19h », « 19h30 », « 9h-12h », « de 9h à 12h ».
 - **Changement de couleur** d'une catégorie (« mets le stage en bleu »).
+- **Rythmes** : tous les 15 jours, une semaine sur deux, semaines paires, tous les mois, le
+  1er de chaque mois, tous les ans (anniversaires) — le modèle de données ne sait pas les
+  stocker ; aujourd'hui message « pas encore possible ».
+- **Répondre aux questions** (« qu'est-ce que j'ai demain ? », « combien de jours de vacances ? »).
 
 ## Roadmap après la V2.2 (NE PAS implémenter sans demande)
 
