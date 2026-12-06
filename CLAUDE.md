@@ -180,9 +180,13 @@ Modèle de données (`planning_state_v21`) :
       règle, tous les jours / en semaine / week-ends. Couleur par événement. 114 tests.
       Encore confiés à l'IA : « un vendredi sur deux », « semaines paires », exception sur une
       date simple, suppression d'une récurrence entière par dates.
-- [ ] Branche `claude/export-production` (partie de `main`, bouton d'export seul, lecture
-      seule) : **exception validée par l'utilisateur à la règle « une seule fusion »**.
-      Ne la fusionner sur `main` qu'après son « fusionne l'export ».
+- [x] Bouton d'export publié en production le 2026-12-06 (`main` = `claude/export-production`),
+      à la demande de l'utilisateur. Puis `main` fusionné dans la V2.2 (conflit App.jsx : version
+      V2.2 gardée). Tests de migration V2.1.1 → V2.2 : `src/lib/storage.test.js`.
+- [ ] Mise en production de la V2.2 (choix de l'utilisateur le 2026-12-06 : « toute la V2.2,
+      sauvegarde d'abord ») : attendre qu'il ait exporté ses données depuis l'app habituelle.
+      Modèles Gemini revérifiés le 2026-12-06 : 3.5-flash-lite et 3.8-flash toujours en service ;
+      gemini-2.5-flash (production V2.1.1) retiré, redirigé vers 3.5-flash-lite depuis le 1/12.
 - [ ] Étape 5 — Interface : décompte global limité aux vacances, sélecteur de mois visiblement
       cliquable, résumé « ce que l'app a compris » + Annuler, journal local des phrases non
       comprises / passées par l'IA.
