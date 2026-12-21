@@ -23,8 +23,10 @@ production, retour arrière, ce qui n'a pas été vérifié, savoir-faire Vercel
 1. Ne jamais pousser sur `main`. Travailler sur la branche de développement (session
    actuelle : `claude/planning-v3-69125`). Vercel crée une preview à chaque push ;
    l'utilisateur teste sur iPhone.
-2. **Rien ne va en production sans que l'utilisateur dise « fusionne ».** On ne fusionne pas
-   étape par étape : une seule fusion, quand toute la V2.2 lui convient.
+2. **Mise en production (décision de l'utilisateur, 2026-12-21) : ne plus lui demander « fusionne ».**
+   Dès qu'il valide un changement sur la preview, fusionner (avance rapide de `main`) et vérifier
+   la production soi-même. Exception : un changement du format des données ou une étape risquée
+   pour ses données (migration, V3/Supabase) → rappeler la sauvegarde et attendre son accord.
 3. Commits petits, un sujet par commit.
 4. Ne jamais casser les données existantes (clé localStorage `planning_state_v21`). Tout
    changement de format = migration qui conserve catégories, règles, exceptions, notes.
@@ -257,6 +259,10 @@ Modèle de données (`planning_state_v21`) :
       Calcul dans `src/lib/period.js` (tests `period.test.js`). Diagnostic de vitesse masqué sur
       `planning-v2-1.vercel.app` (visible sur les previews). Publié : `main` = `d5068e6`,
       `dpl_GHydiCLdZf36HjnHue25oKA7JqHh` (retour arrière : `dpl_DpMPJmS2u8de2tbp7XfDmUoN8vRE`). 253 tests.
+- [x] 2026-12-21 : journal « Phrases passées par l'IA » masqué sur l'app réelle (toujours enregistré
+      dans `planning_journal_v1`, visible sur les previews ; une ligne à changer pour le réafficher).
+      Publié : `main` = `45289cf`, `dpl_3mgqxgtyBpwQ4rhJW4aLBJHxhiAt`
+      (retour arrière : `dpl_GHydiCLdZf36HjnHue25oKA7JqHh`).
 - [ ] Étape 5 — Interface (reste) : décompte global limité aux vacances, sélecteur de mois visiblement
       cliquable, résumé « ce que l'app a compris » + Annuler, journal local des phrases non
       comprises / passées par l'IA.
