@@ -142,12 +142,21 @@ Modèle de données (`planning_state_v21`) :
 - **Plage sans année** = période dont la fin n'est pas encore passée (validé).
 - **Mots du travail** (liste complète, identique dans `parser.js` et `api/parse.js`) :
   travail, travailler, taf, taffer, taffe, boulot, bosser, job, work, working, stage, internat,
-  externat, consultation, consult, RDV pro, rendez-vous pro, réunion, meeting, briefing,
-  présentation, formation, séminaire, conf, conférence, cours, td, tp, examen, partiel, oral,
+  externat, consultation, consult, RDV pro, rendez-vous pro, examen, partiel, oral,
   soutenance, mission, contrat, prestation, mandat, déplacement pro, voyage pro, déplacement
-  professionnel, business trip, HAD, RCP, staff, visite, tournée, vacation pro, séance,
-  atelier pro ; sous-type garde : garde, gardes, astreinte, astreintes. Sous-type stage :
-  stage, internat, externat. « cours de sport / piano… » = loisir (neutre).
+  professionnel, business trip, HAD, visite, tournée, vacation pro (+ C10) ; sous-type garde :
+  garde, gardes, astreinte, astreintes. Sous-type stage : stage, internat, externat. Au pluriel
+  aussi (« stages Goff »). **G2 (2026-12-21) : réunion, meeting, briefing, présentation, formation,
+  séminaire, conf, conférence, cours, td, tp, RCP, staff, séance, atelier pro ne sont PLUS du
+  travail (non comptés)** — liste `NOT_WORK_ANYMORE`.
+- **G1** : l'IA ne range jamais en stage à partir d'un nom seul (personne, sigle) → non compté.
+- **G3** : « X ne compte pas / ne compte plus / n'est pas un stage / n'est ni un stage ni du travail »
+  → non compté ; « X est un stage » → stage ; « X compte comme travail » → travail. Jours et
+  couleur inchangés.
+- **G4** : réparation à l'ouverture / import (`repairPluralWorkKinds`) : catégorie loisir au nom
+  « stages … » (pluriel) → stage ; catégorie travail dont le nom ne contient qu'un mot retiré
+  (réunion…) → non compté.
+- Sigles en majuscules jamais corrigés comme fautes de frappe (« GRIF » ≠ « gris »).
 - **Mots des vacances** : vacances, vacance, vacs, vac, congés, congé, CP, repos (casse et
   accents ignorés). Mots de 3 lettres ou moins jamais corrigés à l'aveugle (« vas »).
 - **Décisions du 2026-12-06** (lot A/B/C validé par l'utilisateur) :
