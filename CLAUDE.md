@@ -237,6 +237,14 @@ Modèle de données (`planning_state_v21`) :
       gardé). Total inchangé. Publié en production (`main` = `6fab92e`,
       `dpl_7beyWvffBEpqUKPa5KJQy1opw1Z5` ; retour arrière : `dpl_HXDUZTRv17PzFKdg34RUG44eWZJn`).
       Rappel : jours fériés jamais comptés pour stage/travail (sauf garde) — 01/11 et 01/05 inclus.
+- [x] 2026-12-21 : déplacer (tests validés T1, T2) : « décale le X au jeudi » sans X à venir (ni règle
+      en cours ni événement futur) → « Il n'y a pas de X à déplacer. » ; plusieurs règles → « Quel X
+      déplacer : celui du mardi ou celui du vendredi ? ». T3 : consigne Gemini (rythmes → aucune
+      action + « pas encore possible » ; déplacer sans jamais supprimer). Vérifié en réel après
+      publication : Gemini renvoie bien `actions: []` sur les deux phrases. NB : « un vendredi sur
+      deux » et « décale le foot au jeudi » (une règle) étaient DÉJÀ compris par le parser ; mes essais
+      précédents appelaient l'API directement, sans parser. Publié : `main` = `3d016cc`,
+      `dpl_NT5d1H7fsjUzANca8gXpwsgSpj7V` (retour arrière : `dpl_7beyWvffBEpqUKPa5KJQy1opw1Z5`). 248 tests.
 - [ ] Étape 5 — Interface (reste) : décompte global limité aux vacances, sélecteur de mois visiblement
       cliquable, résumé « ce que l'app a compris » + Annuler, journal local des phrases non
       comprises / passées par l'IA.
