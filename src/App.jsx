@@ -6,6 +6,7 @@ import {
 import { loadState, saveState, exportState, parseImport, loadJournal, saveJournal, EMPTY_JOURNAL } from './lib/storage.js';
 import { pad, fmtDate, parseDate, addDays, mondayIdx } from './lib/dates.js';
 import { applyActions } from './lib/actions.js';
+import { getPeriodBounds, periodLabel, withYears, isCustomPeriod } from './lib/period.js';
 import { interpret, colorName } from './lib/parser.js';
 import { recordOpen, recordMonthChange, recordPhrase, getMeasures } from './lib/perf.js';
 
@@ -608,11 +609,14 @@ function ListRow({ theme, dot, ring, label, sub, onDelete }) {
 // ============================================================
 function SettingsSheet({ state, setState, theme, onClose, isMobile, counts, journal, setJournal }) {
   const setS = (patch) => setState(s => ({ ...s, settings: { ...s.settings, ...patch } }));
-  const isCustom = typeof state.settings.vacationPeriod === 'object' && state.settings.vacationPeriod !== null;
-  const period = state.settings.vacationPeriod;
+  const isCustom = isCustomPeriod(state.settings.vacationPeriod);
+  // Période personnalisée toujours affichée avec ses années (un ancien réglage sans année
+  // reçoit celles de la période en cours ; elles ne sont enregistrées qu'à la 1re modification)
+  const period = isCustom ? withYears(state.settings.vacationPeriod, new Date()) : state.settings.vacationPeriod;
+  const periodInvalid = isCustom && new Date(period.endYear, period.endMonth - 1, period.endDay) < new Date(period.startYear, period.startMonth - 1, period.startDay);
 
   const setCustomPeriod = (partial) => {
-    const cur = isCustom ? period : { startMonth: 1, startDay: 1, endMonth: 12, endDay: 31 };
+    const cur = isCustom ? period : withYears('civil', new Date());
     setS({ vacationPeriod: { ...cur, ...partial } });
   };
 
@@ -644,12 +648,15 @@ function SettingsSheet({ state, setState, theme, onClose, isMobile, counts, jour
         {isCustom && (
           <div style={{ marginTop: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <span style={{ fontSize: 13 }}>Du</span>
-            <DayMonthInput theme={theme} day={period.startDay} month={period.startMonth}
-              onChange={(d,m) => setCustomPeriod({ startDay: d, startMonth: m })} />
+            <DayMonthYearInput theme={theme} day={period.startDay} month={period.startMonth} year={period.startYear}
+              onChange={(d,m,y) => setCustomPeriod({ startDay: d, startMonth: m, startYear: y })} />
             <span style={{ fontSize: 13 }}>au</span>
-            <DayMonthInput theme={theme} day={period.endDay} month={period.endMonth}
-              onChange={(d,m) => setCustomPeriod({ endDay: d, endMonth: m })} />
+            <DayMonthYearInput theme={theme} day={period.endDay} month={period.endMonth} year={period.endYear}
+              onChange={(d,m,y) => setCustomPeriod({ endDay: d, endMonth: m, endYear: y })} />
           </div>
+        )}
+        {periodInvalid && (
+          <div style={{ marginTop: 8, fontSize: 13, color: theme.errorText || '#C00' }}>La fin est avant le début : rien n'est compté.</div>
         )}
         <CountSummary theme={theme} title="Vacances" value={`${counts.vacationTotal} jours`} />
       </Section>
@@ -844,14 +851,20 @@ function JournalSection({ theme, journal, setJournal }) {
   );
 }
 
-function DayMonthInput({ theme, day, month, onChange }) {
+function DayMonthYearInput({ theme, day, month, year, onChange }) {
+  const now = new Date().getFullYear();
+  const years = [];
+  for (let y = Math.min(now - 5, year); y <= Math.max(now + 5, year); y++) years.push(y);
   return (
     <div style={{ display: 'flex', gap: 4 }}>
-      <select value={day} onChange={e => onChange(parseInt(e.target.value), month)} style={selectStyle(theme)}>
+      <select aria-label="Jour" value={day} onChange={e => onChange(parseInt(e.target.value), month, year)} style={selectStyle(theme)}>
         {Array.from({ length: 31 }, (_, i) => i + 1).map(d => <option key={d} value={d}>{d}</option>)}
       </select>
-      <select value={month} onChange={e => onChange(day, parseInt(e.target.value))} style={selectStyle(theme)}>
+      <select aria-label="Mois" value={month} onChange={e => onChange(day, parseInt(e.target.value), year)} style={selectStyle(theme)}>
         {FR_MONTHS.map((m, i) => <option key={i} value={i + 1}>{m}</option>)}
+      </select>
+      <select aria-label="Année" value={year} onChange={e => onChange(day, month, parseInt(e.target.value))} style={selectStyle(theme)}>
+        {years.map(y => <option key={y} value={y}>{y}</option>)}
       </select>
     </div>
   );
@@ -905,41 +918,8 @@ function SegmentedControl({ theme, value, onChange, options }) {
 // ============================================================
 // COMPTEURS
 // ============================================================
-function getVacationPeriodBounds(setting, refDate) {
-  const y = refDate.getFullYear();
-  if (typeof setting === 'object' && setting !== null) {
-    const start = new Date(y, setting.startMonth - 1, setting.startDay);
-    let endY = y;
-    // si la fin est avant le début dans l'année, c'est qu'elle est l'année d'après
-    if (setting.endMonth < setting.startMonth || (setting.endMonth === setting.startMonth && setting.endDay < setting.startDay)) {
-      // période qui chevauche : si on est avant le début, la période a commencé l'an dernier
-      if (refDate < start) {
-        return { start: new Date(y - 1, setting.startMonth - 1, setting.startDay), end: new Date(y, setting.endMonth - 1, setting.endDay) };
-      } else {
-        return { start, end: new Date(y + 1, setting.endMonth - 1, setting.endDay) };
-      }
-    }
-    return { start, end: new Date(y, setting.endMonth - 1, setting.endDay) };
-  }
-  if (setting === 'university') {
-    if (refDate.getMonth() >= 10) return { start: new Date(y, 10, 1), end: new Date(y + 1, 9, 31) };
-    return { start: new Date(y - 1, 10, 1), end: new Date(y, 9, 31) };
-  }
-  return { start: new Date(y, 0, 1), end: new Date(y, 11, 31) };
-}
-
-// Libellé court de la période de décompte : « 2026 », « 2025-2026 », « 01/03/2026 → 28/02/2027 »
-function periodLabel(setting, start, end) {
-  if (typeof setting === 'object' && setting !== null) {
-    const f = d => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
-    return `${f(start)} → ${f(end)}`;
-  }
-  if (setting === 'university') return `${start.getFullYear()}-${end.getFullYear()}`;
-  return `${start.getFullYear()}`;
-}
-
 function computeCounts(state, refDate) {
-  const { start, end } = getVacationPeriodBounds(state.settings.vacationPeriod, refDate);
+  const { start, end } = getPeriodBounds(state.settings.vacationPeriod, refDate);
 
   // Vacances par mois
   const vacationCats = state.categories.filter(c => c.kind === 'vacation');
