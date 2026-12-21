@@ -293,6 +293,10 @@ Modèle de données (`planning_state_v21`) :
       (retour arrière : `dpl_J6c7mgwbgE6NznULp5NyprBz3ufc`). 282 tests.
 - [x] 2026-12-21 : vacances colorées seulement les jours décomptés. Publié : `main` = `186472b`,
       `dpl_6jLkzn8EZH4DteP6vmvAE7BA3gym` (retour arrière : `dpl_AGkJFJZCBgM7phk7PZhUZcQdGB4P`).
+- [x] 2026-12-21 : G1–G4 (ce qui est compté) + sigles jamais corrigés (« GRIF »). Vérifié en
+      production : « réunion SASPAS » sort du travail, « GRIF ne compte pas » le retire des stages.
+      Publié : `main` = `ba2bfab`, `dpl_9Ys5n5mLGTnsW7Qnp2G2Fcrq4r3T`
+      (retour arrière : `dpl_6jLkzn8EZH4DteP6vmvAE7BA3gym`). 293 tests.
 - [ ] Étape 5 — Interface (reste) : décompte global limité aux vacances, sélecteur de mois visiblement
       cliquable, résumé « ce que l'app a compris » + Annuler, journal local des phrases non
       comprises / passées par l'IA.
