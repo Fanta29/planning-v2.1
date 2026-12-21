@@ -295,7 +295,8 @@ function parseMain(text, todayStr) {
   // --- 0. fautes de frappe (mots de 4 lettres ou plus, vocabulaire connu uniquement) ---
   for (const tok of toks) {
     const w = tok.n;
-    if (w.length < 4 || NEVER_CORRECT.has(w) || /\d/.test(w)) continue;
+    // Sigle en majuscules (« GRIF », « SASPAS ») : jamais corrigé (« GRIF » n'est pas « gris »)
+    if (w.length < 4 || NEVER_CORRECT.has(w) || /\d/.test(w) || isAcronym(tok)) continue;
     if (CORRECTABLE.includes(w) || COLORS[w] || COLOR_FORMS[w] || SHADES[w] || FILLERS.has(w)) continue;
     const max = w.length >= 8 ? 2 : 1;
     let best = null, bestD = max + 1;

@@ -976,3 +976,13 @@ describe('maître de stage absent (M1–M6)', () => {
     expect(r.actions.some(a => a.type === 'add_exceptions_to_category')).toBe(false);
   });
 });
+
+// Bug du 2026-12-21 : « GRIF » était corrigé en « gris » (couleur) → « Quel événement ? »
+describe('sigles jamais corrigés', () => {
+  it('GRIF le 12/01 → événement GRIF, sans couleur, pas compté', () => {
+    const r = interpret('GRIF le 12/01', VIDE, '2026-12-21');
+    expect(r.status).toBe('ok');
+    expect(r.actions.find(a => a.type === 'create_category')).toMatchObject({ name: 'GRIF', kind: 'neutral' });
+  });
+});
+
