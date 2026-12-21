@@ -21,7 +21,7 @@ production, retour arrière, ce qui n'a pas été vérifié, savoir-faire Vercel
 ## Règles de travail
 
 1. Ne jamais pousser sur `main`. Travailler sur la branche de développement (session
-   actuelle : `claude/planning-v2.2-lznwhf`). Vercel crée une preview à chaque push ;
+   actuelle : `claude/planning-v3-69125`). Vercel crée une preview à chaque push ;
    l'utilisateur teste sur iPhone.
 2. **Rien ne va en production sans que l'utilisateur dise « fusionne ».** On ne fusionne pas
    étape par étape : une seule fusion, quand toute la V2.2 lui convient.
@@ -35,7 +35,7 @@ production, retour arrière, ce qui n'a pas été vérifié, savoir-faire Vercel
 7. **Pour faire tester : donner directement un lien de partage de la preview** (outil
    `get_access_to_vercel_url`, valable ~23 h ; les previews sont protégées par Vercel
    Authentication). Adresse stable de la branche :
-   `planning-v2-1-git-claude-planning-v22-lznwhf-fanta29-s-projects.vercel.app`.
+   `planning-v2-1-git-claude-planning-v3-69125-fanta29-s-projects.vercel.app`.
    Projet Vercel : `planning-v2-1` (`prj_uI9E3wkpDEDsykDv48uKQQzbAHRC`). Ne pas passer
    `teamId` aux outils Vercel : les appels sans `teamId` fonctionnent.
 8. La preview a une autre adresse que la production : elle ne voit pas les données de
@@ -224,7 +224,12 @@ Modèle de données (`planning_state_v21`) :
       (bouton d'export seul), puis réimporter la sauvegarde si besoin.
       Modèles Gemini revérifiés le 2026-12-06 : 3.5-flash-lite et 3.8-flash toujours en service ;
       gemini-2.5-flash (production V2.1.1) retiré, redirigé vers 3.5-flash-lite depuis le 1/12.
-- [ ] Étape 5 — Interface : décompte global limité aux vacances, sélecteur de mois visiblement
+- [x] 2026-12-21 (branche V3, pas encore en production) : **décision utilisateur : la période de
+      décompte choisie (civile / universitaire / personnalisée) s'applique à TOUT** (vacances,
+      stages, travail), titres « Stages 2026-2027 » etc. Sélecteur de mois : fond teinté + flèche ▾
+      (option a). Chemin IA retesté en réel depuis le conteneur (hôte `planning-v2-1.vercel.app`
+      autorisé) : Flash-Lite répond ; un 503 du principal a été rattrapé par les reprises (~5 s).
+- [ ] Étape 5 — Interface (reste) : décompte global limité aux vacances, sélecteur de mois visiblement
       cliquable, résumé « ce que l'app a compris » + Annuler, journal local des phrases non
       comprises / passées par l'IA.
 
