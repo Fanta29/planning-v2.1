@@ -168,6 +168,13 @@ COULEURS (règle définitive) : chaque catégorie garde la couleur avec laquelle
   Ne change JAMAIS la couleur d'une catégorie existante (pas d'update_category pour une couleur).
 - Sans couleur dans la phrase : ne mets aucune couleur, l'événement reprend celle de sa catégorie.
 FOND DE CASE SANS ÉVÉNEMENT (« en fond vert les lundis ») : action add_background, pas de catégorie.
+RYTHMES PAS ENCORE POSSIBLES (« un vendredi sur deux », « une semaine sur deux », « semaines
+paires/impaires », « tous les 15 jours », « tous les mois », « le 1er de chaque mois », « tous les ans ») :
+actions = [] (AUCUNE action, ni catégorie ni événement) et feedback = « Ce rythme n'est pas encore
+possible. Ajoutez les dates une par une, par exemple « foot le 12/11 et le 26/11 ». »
+DÉPLACER (« décale / déplace / bouge le X au … ») : ne supprime JAMAIS un événement ou une règle sans
+recréer le même nombre d'occurrences au nouveau jour. S'il n'y a rien à déplacer, ou si tu ne sais
+pas lequel déplacer : actions = [] et une question courte dans feedback.
 
 ==========================================
 INTERPRÉTATION DES PHRASES

@@ -315,6 +315,40 @@ describe('modifications', () => {
     const { newState } = applyActions(ETAT, r.actions);
     expect(newState.recurringRules.find(x => x.id === 'r_foot').weekdays).toEqual([3]);
   });
+  // Validé le 2026-12-21 (T1) : rien à venir → message, pas d'IA, rien ne change
+  it('décale le foot au jeudi sans aucun foot à venir → « pas de foot à déplacer »', () => {
+    const sansFoot = { ...ETAT, recurringRules: ETAT.recurringRules.filter(r => r.id !== 'r_foot'),
+      events: [...ETAT.events, { id: 'e_old', categoryId: 'c_foot', label: 'foot', startDate: '2026-10-02', endDate: '2026-10-02' }] };
+    const r = run('décale le foot au jeudi', sansFoot);
+    expect(r.status).toBe('missing');
+    expect(r.message).toBe("Il n'y a pas de foot à déplacer.");
+    expect(r.actions || []).toHaveLength(0);
+  });
+  it('décale le foot au jeudi avec une règle foot déjà arrêtée → « pas de foot à déplacer »', () => {
+    const arrete = { ...ETAT, recurringRules: ETAT.recurringRules.map(r => r.id === 'r_foot' ? { ...r, endDate: '2026-10-14' } : r) };
+    const r = run('décale le foot au jeudi', arrete);
+    expect(r.status).toBe('missing');
+    expect(r.message).toBe("Il n'y a pas de foot à déplacer.");
+  });
+  // Validé le 2026-12-21 (T2) : deux règles → question, rien ne change
+  it('décale le foot au jeudi avec foot mardi ET vendredi → question', () => {
+    const deux = { ...ETAT, recurringRules: [...ETAT.recurringRules,
+      { id: 'r_foot2', categoryId: 'c_foot', weekdays: [1], startDate: null, endDate: null, exceptions: [] }] };
+    const r = run('décale le foot au jeudi', deux);
+    expect(r.status).toBe('missing');
+    expect(r.message).toBe('Quel foot déplacer : celui du mardi ou celui du vendredi ?');
+    // la réponse attendue ensuite est comprise
+    const r2 = run('décale le foot de vendredi à jeudi', deux);
+    expect(r2.status).toBe('ok');
+    expect(applyActions(deux, r2.actions).newState.recurringRules.find(x => x.id === 'r_foot').weekdays).toEqual([3]);
+  });
+  it('un foot ponctuel à venir est toujours déplacé', () => {
+    const ponctuel = { ...ETAT, recurringRules: ETAT.recurringRules.filter(r => r.id !== 'r_foot'),
+      events: [...ETAT.events, { id: 'e_f', categoryId: 'c_foot', label: 'foot', startDate: '2026-10-16', endDate: '2026-10-16' }] };
+    const r = run('décale le foot au jeudi', ponctuel);
+    expect(r.status).toBe('ok');
+    expect(applyActions(ponctuel, r.actions).newState.events.find(e => e.id === 'e_f').startDate).toBe('2026-10-15');
+  });
   // Décision : pas de changement de couleur pour l'instant → on le dit, sans IA
   for (const phrase of ['mets le stage en bleu', 'change la couleur du foot en vert pastel']) {
     it(`${phrase} → pas encore possible, rien ne change`, () => {

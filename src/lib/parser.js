@@ -1263,9 +1263,22 @@ function interpretOne(text, state, todayStr) {
         if (ev) return out('ok', { actions: [{ type: 'move_event', eventId: ev.id, date: toDate }], summary: `Déplacé : ${cat.name} du ${frDate(fromDate)} au ${frDate(toDate)}` });
         return out('missing', { message: `Il n'y a pas de ${cat.name} le ${frDate(fromDate)} : rien n'a été déplacé.` });
       }
+      // Règles encore en cours ou à venir (une règle arrêtée ne se déplace plus)
+      const liveRules = rules.filter(r => !r.endDate || r.endDate >= todayStr);
+      const upcomingEvents = (state.events || []).filter(e => e.categoryId === cat.id && (e.endDate || e.startDate) >= todayStr);
       // « décale le foot au jeudi », « le foot passe au jeudi » : règle à un seul jour
-      if (toWd !== undefined && rules.length === 1) {
-        return out('ok', { actions: [{ type: 'move_rule', ruleId: rules[0].id, weekdays: [toWd] }], summary: `Déplacé : ${cat.name}, chaque ${WEEKDAY_NAMES[toWd]}` });
+      if (toWd !== undefined && liveRules.length === 1) {
+        return out('ok', { actions: [{ type: 'move_rule', ruleId: liveRules[0].id, weekdays: [toWd] }], summary: `Déplacé : ${cat.name}, chaque ${WEEKDAY_NAMES[toWd]}` });
+      }
+      // Plusieurs règles : on ne devine pas laquelle déplacer (validé le 2026-12-21)
+      if (toWd !== undefined && liveRules.length > 1) {
+        const choix = [...liveRules].sort((a, b) => Math.min(...(a.weekdays || [7])) - Math.min(...(b.weekdays || [7]))).map(r => `celui du ${(r.weekdays || []).map(w => WEEKDAY_NAMES[w]).join(' et ')}`);
+        const liste = choix.length === 2 ? choix.join(' ou ') : `${choix.slice(0, -1).join(', ')} ou ${choix[choix.length - 1]}`;
+        return out('missing', { message: `Quel ${cat.name} déplacer : ${liste} ?` });
+      }
+      // Rien à venir : rien à déplacer (validé le 2026-12-21)
+      if (liveRules.length === 0 && upcomingEvents.length === 0) {
+        return out('missing', { message: `Il n'y a pas de ${cat.name} à déplacer.` });
       }
       if (!date || date.type !== 'single') return out('missing', { message: `Quand déplacer « ${cat.name} » ?` });
       const nextEv = (state.events || []).filter(e => e.categoryId === cat.id && (e.endDate || e.startDate) >= todayStr)
