@@ -260,7 +260,9 @@ function getDayContent(date, currentMonth, state, catById = buildCatMap(state)) 
 function resolveCellBackground(c, theme) {
   if (!c.inMonth) return theme.cellOtherMonth;
   if (c.holiday) return theme.cellHoliday;
-  const withCell = c.activeCategories.find(ac => ac.cell);
+  // Vacances : seuls les jours décomptés sont colorés (pas les samedis / dimanches ; les fériés
+  // gardent déjà leur couleur de férié) — décision du 2026-12-21
+  const withCell = c.activeCategories.find(ac => ac.cell && !(ac.category.kind === 'vacation' && (c.isSat || c.isSun)));
   if (withCell) return withCell.cell;
   if (c.background) return c.background;
   if (c.isSun) return theme.cellSunday;
@@ -320,7 +322,10 @@ function DesktopDayCell({ date, c, theme, onTap }) {
 
 function MobileDayCell({ date, c, theme, isSelected, onTap }) {
   const bg = resolveCellBackground(c, theme);
-  const dots = c.activeCategories.map(ac => ac.pill || ac.cell).filter(Boolean).slice(0, 4);
+  // Vacances sans pastille : rien les samedis, dimanches et fériés (jours non décomptés)
+  const offDay = c.isSat || c.isSun || c.holiday;
+  const dots = c.activeCategories.filter(ac => !(offDay && ac.category.kind === 'vacation' && !ac.pill))
+    .map(ac => ac.pill || ac.cell).filter(Boolean).slice(0, 4);
   return (
     <button onClick={onTap} style={{
       background: bg, border: 'none',
