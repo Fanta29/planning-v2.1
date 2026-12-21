@@ -282,6 +282,8 @@ Modèle de données (`planning_state_v21`) :
 - [x] 2026-12-21 : maître de stage absent (M1–M6) et vacances sans week-ends ni fériés. Publié
       (« fusionne direct ») : `main` = `dab0337`, `dpl_AGkJFJZCBgM7phk7PZhUZcQdGB4P`
       (retour arrière : `dpl_J6c7mgwbgE6NznULp5NyprBz3ufc`). 282 tests.
+- [x] 2026-12-21 : vacances colorées seulement les jours décomptés. Publié : `main` = `186472b`,
+      `dpl_6jLkzn8EZH4DteP6vmvAE7BA3gym` (retour arrière : `dpl_AGkJFJZCBgM7phk7PZhUZcQdGB4P`).
 - [ ] Étape 5 — Interface (reste) : décompte global limité aux vacances, sélecteur de mois visiblement
       cliquable, résumé « ce que l'app a compris » + Annuler, journal local des phrases non
       comprises / passées par l'IA.
