@@ -193,7 +193,8 @@ Modèle de données (`planning_state_v21`) :
       `src/lib/dates.js`. Tests : `npm test` (Vitest, `src/lib/parser.test.js`, date fixe
       jeudi 15/10/2026). **Lancer les tests à chaque modification du parser.**
       Règles de dates : date sans année = prochaine occurrence (aujourd'hui inclus), sauf
-      suppression (vise l'événement existant) ; plage = celle dont la fin n'est pas passée ;
+      suppression : date la plus proche d'aujourd'hui, passée ou future (autre année seulement
+      pour retrouver un événement ponctuel existant ; corrigé le 2026-12-21) ; plage = celle dont la fin n'est pas passée ;
       jour de semaine seul = un seul événement, le prochain, aujourd'hui inclus ; « tous les
       / les mercredis » = règle. Les mêmes règles sont données à l'IA dans le prompt.
       Hors ligne vérifié (ouverture + parser). Heures : rien pour l'instant (voir « Idées
@@ -263,6 +264,12 @@ Modèle de données (`planning_state_v21`) :
       dans `planning_journal_v1`, visible sur les previews ; une ligne à changer pour le réafficher).
       Publié : `main` = `45289cf`, `dpl_3mgqxgtyBpwQ4rhJW4aLBJHxhiAt`
       (retour arrière : `dpl_GHydiCLdZf36HjnHue25oKA7JqHh`).
+- [x] 2026-12-21 : bug du pluriel : « stages Goff » était créé en loisir (jamais compté). Mots du
+      travail reconnus au pluriel (publié, `main` = `2e56b57`). Réparation des catégories déjà
+      créées (`repairPluralWorkKinds` dans `parser.js`, appliquée par `storage.js` à l'ouverture et à
+      l'import ; touche seulement les catégories neutres au nom contenant un mot du travail au
+      pluriel). Retirer une date sans année récente (« retire X le 11/12 » le 21/12, X = règle) visait
+      l'année suivante : corrigé. 267 tests.
 - [ ] Étape 5 — Interface (reste) : décompte global limité aux vacances, sélecteur de mois visiblement
       cliquable, résumé « ce que l'app a compris » + Annuler, journal local des phrases non
       comprises / passées par l'IA.
