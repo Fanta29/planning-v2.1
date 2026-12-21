@@ -91,7 +91,9 @@ Modèle de données (`planning_state_v21`) :
 - Pas de `runtimeCaching` dans le Service Worker (il rejouait des appels API et brûlait le
   quota). Ne jamais mettre en cache les appels `/api/*`.
 - Pas de LLM local (WebLLM, Transformers.js) : trop lourd, WebGPU insuffisant, qualité faible.
-- Décompte des vacances : année civile par défaut, configurable dans les réglages.
+- Décompte des vacances : année civile par défaut, configurable dans les réglages. **Ne comptent
+  pas : samedis, dimanches, jours fériés** (décision du 2026-12-21) ; un jour couvert par deux
+  périodes de vacances compte une fois. Les cases restent affichées en vacances.
 - La couleur est toujours choisie par l'utilisateur. Le comportement (travail / vacances /
   neutre) est déduit des mots, jamais de la couleur.
 - Comportements à préserver : badges travail masqués pendant les vacances ; « X en vacances »
