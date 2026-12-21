@@ -54,3 +54,33 @@ describe('migration des données de production', () => {
     expect(s).toBeTruthy();
   });
 });
+
+// Réparation du 2026-12-21 : « stages Goff » créé en loisir (pluriel non reconnu)
+describe('réparation des catégories au pluriel', () => {
+  const avant = {
+    ...PROD_V21,
+    categories: [
+      ...PROD_V21.categories,
+      { id: 'g', name: 'stages Goff', pillColor: '#FFCC00', cellColor: null, kind: 'neutral', subkind: null },
+      { id: 'r', name: 'réunions SASPAS', pillColor: '#FF3B30', cellColor: null, kind: 'neutral', subkind: null },
+      { id: 'p', name: 'cours de piano', pillColor: '#007AFF', cellColor: null, kind: 'neutral', subkind: null },
+      { id: 'f', name: 'foot', pillColor: '#34C759', cellColor: null, kind: 'neutral', subkind: null },
+    ],
+    recurringRules: [...PROD_V21.recurringRules, { id: 'rg', categoryId: 'g', weekdays: [1], startDate: '2026-12-01', endDate: '2027-04-30', exceptions: ['2026-12-22'] }],
+  };
+  it('range « stages Goff » en stage et « réunions SASPAS » en travail, sans rien toucher d\'autre', () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(avant));
+    const s = loadState(DEFAULT);
+    const by = Object.fromEntries(s.categories.map(c => [c.name, c]));
+    expect(by['stages Goff']).toEqual({ ...avant.categories.find(c => c.id === 'g'), kind: 'work', subkind: 'stage' });
+    expect(by['réunions SASPAS']).toMatchObject({ kind: 'work', subkind: 'regular', pillColor: '#FF3B30' });
+    expect(by['cours de piano'].kind).toBe('neutral');
+    expect(by['foot'].kind).toBe('neutral');
+    for (const c of PROD_V21.categories) expect(by[c.name]).toEqual(c);
+    for (const k of ['recurringRules', 'events', 'dayNotes', 'settings']) expect(s[k]).toEqual(avant[k]);
+  });
+  it('s\'applique aussi à un fichier importé', () => {
+    const { state } = parseImport(JSON.stringify({ app: 'planning', data: avant }), DEFAULT);
+    expect(state.categories.find(c => c.id === 'g')).toMatchObject({ kind: 'work', subkind: 'stage' });
+  });
+});

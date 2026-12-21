@@ -3,14 +3,22 @@
 // Aujourd'hui : localStorage. En V3 : Supabase. Le reste de l'app
 // ne doit jamais appeler localStorage directement.
 // ============================================================
+import { repairPluralWorkKinds } from './parser.js';
+
 export const STORAGE_KEY = 'planning_state_v21';
 
 export function loadState(defaultState) {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return { ...defaultState, ...JSON.parse(raw) };
+    if (raw) return repairState({ ...defaultState, ...JSON.parse(raw) });
   } catch (e) {}
   return defaultState;
+}
+
+// Réparations appliquées à la lecture (données locales ou fichier importé)
+export function repairState(state) {
+  const { categories, repaired } = repairPluralWorkKinds(state.categories);
+  return repaired.length ? { ...state, categories } : state;
 }
 
 export function saveState(state) {
@@ -45,7 +53,7 @@ export function parseImport(text, defaultState) {
   }
   const state = { ...defaultState, ...data, settings: { ...defaultState.settings, ...(data.settings || {}) } };
   for (const k of LISTS) state[k] = Array.isArray(data[k]) ? data[k] : [];
-  return { state };
+  return { state: repairState(state) };
 }
 
 // ============================================================

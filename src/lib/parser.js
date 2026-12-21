@@ -1408,3 +1408,25 @@ function interpretOne(text, state, todayStr) {
   if (ruleExceptions.length) parts.push(`sauf ${ruleExceptions.length === 1 ? 'le ' + frDate(ruleExceptions[0]) : ruleExceptions.length + ' jours'}`);
   return out('ok', { actions, summary: `Ajouté : ${parts.join(', ')}` });
 }
+
+// ------------------------------------------------------------
+// Réparation des données (2026-12-21) : avant la prise en compte du pluriel, une catégorie
+// comme « stages Goff » était créée en loisir (neutral) et n'était jamais comptée.
+// On ne touche qu'à ce cas précis : catégorie neutre dont le nom contient un mot du travail
+// AU PLURIEL (et aucun mot de loisir, de garde ou de vacances). Rien d'autre ne change.
+export function repairPluralWorkKinds(categories) {
+  if (!Array.isArray(categories)) return { categories, repaired: [] };
+  const repaired = [];
+  const out = categories.map(c => {
+    if (!c || c.kind !== 'neutral' || !c.name) return c;
+    const n = ` ${norm(c.name).replace(/[^a-z0-9-]+/g, ' ').trim()} `;
+    const plural = list => list.some(w => n.includes(` ${w}s `) || n.includes(` ${w}x `));
+    const any = list => list.some(w => n.includes(` ${w} `) || n.includes(` ${w}s `) || n.includes(` ${w}x `));
+    if (!plural(WORK_WORDS) || any(LEISURE_WORDS) || any(GARDE_WORDS) || any(VACATION_WORDS)) return c;
+    if (REST_AFTER_GARDE.some(w => n.includes(w))) return c;
+    const subkind = any(STAGE_WORDS) ? 'stage' : 'regular';
+    repaired.push(c.name);
+    return { ...c, kind: 'work', subkind };
+  });
+  return { categories: out, repaired };
+}
