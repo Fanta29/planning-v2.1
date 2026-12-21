@@ -915,3 +915,64 @@ describe('retirer une date récente sans année', () => {
   });
 });
 
+
+// ------------------------------------------------------------
+// Tests M1–M6 validés le 2026-12-21 : le maître de stage est en vacances → les jours de stage
+// sautent (exceptions sur la règle), ce ne sont PAS les vacances de l'utilisateur.
+describe('maître de stage absent (M1–M6)', () => {
+  const T = '2026-12-21';
+  const GOFF = { id: 'c_goff', name: 'stages Goff', pillColor: '#FFCC00', cellColor: null, kind: 'work', subkind: 'stage' };
+  const VAC = { id: 'c_vac', name: 'vacances', pillColor: null, cellColor: '#FFE5E5', kind: 'vacation', subkind: null };
+  const base = { categories: [GOFF, VAC], events: [], dayNotes: [], settings: {},
+    recurringRules: [{ id: 'r_goff', categoryId: 'c_goff', weekdays: [1], startDate: '2026-12-01', endDate: '2027-04-30', exceptions: [] }] };
+  const exc = (st, r) => applyActions(st, r.actions).newState.recurringRules.find(x => x.id === 'r_goff').exceptions;
+  const NOEL = ['2026-12-29', '2027-01-05'];   // mardis du 28/12 au 10/01
+  const suspendu = (phrase, st = base) => {
+    const r = interpret(phrase, st, T);
+    expect(r.status).toBe('ok');
+    expect(r.actions.every(a => a.type === 'add_exceptions_to_category' && a.categoryName === 'stages Goff')).toBe(true);
+    expect(exc(st, r)).toEqual(expect.arrayContaining(NOEL));
+    expect(applyActions(st, r.actions).newState.events).toHaveLength(0);   // pas de vacances perso
+  };
+  it('M1 « Goff en vacances du 28/12 au 10/01 » → stages Goff suspendu', () => suspendu('Goff en vacances du 28/12 au 10/01'));
+  it('M1 plusieurs catégories avec « Goff » → question', () => {
+    const st = { ...base, categories: [...base.categories, { id: 'c_rg', name: 'réunion Goff', pillColor: '#FF3B30', cellColor: null, kind: 'work', subkind: 'regular' }] };
+    const r = interpret('Goff en vacances du 28/12 au 10/01', st, T);
+    expect(r.status).toBe('missing');
+    expect(r.message).toBe('Lequel : stages Goff ou réunion Goff ?');
+  });
+  it('M2 « Goff est en vacances du … »', () => suspendu('Goff est en vacances du 28/12 au 10/01'));
+  it('M2 « Goff sera en vacances du … »', () => suspendu('Goff sera en vacances du 28/12 au 10/01'));
+  it('M3 « mon maître de stage est en vacances du … » (un seul stage) → ce stage', () => suspendu('mon maître de stage est en vacances du 28/12 au 10/01'));
+  it('M3 deux stages ces jours-là → question', () => {
+    const st = { ...base, categories: [...base.categories, { id: 'c_x', name: 'stages Le Bris', pillColor: '#90CAF9', cellColor: null, kind: 'work', subkind: 'stage' }],
+      recurringRules: [...base.recurringRules, { id: 'r_x', categoryId: 'c_x', weekdays: [3], startDate: '2026-12-01', endDate: '2027-04-30', exceptions: [] }] };
+    const r = interpret('mon maître de stage est en vacances du 28/12 au 10/01', st, T);
+    expect(r.status).toBe('missing');
+    expect(r.message).toBe('Quel stage : stages Goff ou stages Le Bris ?');
+  });
+  it('M3 aucun stage ces jours-là → message', () => {
+    const r = interpret('ma maîtresse de stage est en vacances du 10/05 au 20/05', base, T);
+    expect(r.status).toBe('missing');
+    expect(r.message).toMatch(/^Il n'y a pas de stage/);
+  });
+  it('M4 « le maître de stage Goff est en vacances du … »', () => suspendu('le maître de stage Goff est en vacances du 28/12 au 10/01'));
+  for (const p of ['Goff absent du 28/12 au 10/01', 'Goff absente du 28/12 au 10/01', 'Goff en congé du 28/12 au 10/01', 'Goff en congés du 28/12 au 10/01']) {
+    it(`M5 « ${p} »`, () => suspendu(p));
+  }
+  it('M5 inconnu → question, aucune catégorie créée', () => {
+    const r = interpret('Dupont absent du 28/12 au 10/01', base, T);
+    expect(r.status).toBe('missing');
+    expect(r.message).toMatch(/^Je ne connais pas « Dupont »/);
+  });
+  it('M6 « pas de stage Goff du … » (singulier) → retire les jours de stages Goff', () => {
+    const r = interpret('pas de stage Goff du 28/12 au 10/01', base, T);
+    expect(r.status).toBe('ok');
+    expect(r.actions[0]).toMatchObject({ categoryName: 'stages Goff' });
+  });
+  it('« je suis en vacances du … » reste des vacances perso', () => {
+    const r = interpret('je suis en vacances du 28/12 au 10/01', base, T);
+    expect(r.status).toBe('ok');
+    expect(r.actions.some(a => a.type === 'add_exceptions_to_category')).toBe(false);
+  });
+});

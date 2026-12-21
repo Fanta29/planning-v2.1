@@ -1055,8 +1055,11 @@ function findCategory(state, label) {
   if (!label) return null;
   const n = norm(label).trim();
   const cats = state.categories || [];
+  const sing = x => norm(x).trim().split(/\s+/).map(w => w.replace(/(?<=..)[sx]$/, '')).join(' ');
   return cats.find(c => norm(c.name).trim() === n)
     || cats.find(c => norm(c.name).startsWith(n + ' ') || n.startsWith(norm(c.name) + ' '))
+    // « stage Goff » = « stages Goff » (singulier / pluriel ; validé M6, 2026-12-21)
+    || cats.find(c => sing(c.name) === sing(label))
     || null;
 }
 const overlaps = (e, start, end) => (e.endDate || e.startDate) >= start && e.startDate <= end;
@@ -1107,6 +1110,8 @@ export function interpret(text, state, todayStr) {
   if (/\?\s*$/.test(t) || QUESTION_RE.test(nt)) {
     return { status: 'missing', intent: { action: 'question' }, message: 'Je ne sais pas encore répondre aux questions. Pour ajouter quelque chose, écrivez par exemple « foot vendredi ».' };
   }
+  const absence = interpretAbsence(t, state, todayStr);
+  if (absence) return absence;
   const splits = [/\s*[,;]\s*|\s+(?:et|puis)\s+/i, /\s+(?:et|puis)\s+/i, /\s*[,;]\s*/];
   for (const re of splits) {
     const parts = t.split(re).map(x => x.trim()).filter(Boolean);
@@ -1435,3 +1440,55 @@ export function repairPluralWorkKinds(categories) {
   });
   return { categories: out, repaired };
 }
+
+// ------------------------------------------------------------
+// ABSENCE D'UNE PERSONNE / D'UN STAGE (tests M1–M5 validés le 2026-12-21)
+// « Goff (est|sera) en vacances du … », « mon maître de stage est en vacances du … »,
+// « Goff absent du … » : les jours de la catégorie sautent (exceptions sur sa règle),
+// ce ne sont PAS les vacances de l'utilisateur. On réécrit en « <catégorie> en vacances … ».
+const ABSENCE_RE = /^(.*?)\s+(?:(?:est|sera|seront|sont|serait|etait)\s+)?(?:en\s+(?:vacances|vacance|vacs|vac|conges|conge|cp|repos)|absente?s?)(?:\s+(.*))?$/;
+const SELF_SUBJECTS = new Set(['je', "j'", 'moi', 'on', 'nous', 'tu', 'il', 'elle', 'ils', 'elles', 'vous']);
+function interpretAbsence(text, state, todayStr) {
+  const n = norm(text).replace(/[’`]/g, "'").replace(/[!.\s]+$/, '').replace(/\s+/g, ' ').trim();
+  const m = ABSENCE_RE.exec(n);
+  if (!m) return null;
+  let subject = m[1].trim();
+  const rest = (m[2] || '').trim();
+  // « je suis en vacances », « mets-moi en vacances » : ce sont les vacances de l'utilisateur
+  if (subject.split(/\s+/).some(w => SELF_SUBJECTS.has(w) || /^j'/.test(w) || /-moi$/.test(w))) return null;
+  subject = subject.replace(/^(?:mets|met|ajoute|note|indique)\s+/, '');
+  subject = subject.replace(/^(?:et\s+)?(?:(?:mon|ma|mes|le|la|les)\s+|l')/, '').trim();
+  const supervisor = /\bmaitre(?:sse)?s? de stage\b/.test(subject);
+  subject = subject.replace(/\bmaitre(?:sse)?s? de stage\b/, '').trim().replace(/^(?:mon|ma|le|la)\s+/, '').trim();
+  if (!supervisor && (!subject || SELF_SUBJECTS.has(subject) || VACATION_WORDS.includes(subject))) return null;
+  // Dates : on les lit comme pour « vacances <dates> »
+  const probe = interpretOne(`vacances ${rest}`, { categories: [], recurringRules: [], events: [], dayNotes: [], settings: {} }, todayStr);
+  const date = probe.intent && probe.intent.date;
+  const asIntent = { action: 'add', kind: 'vacation' };
+  const cats = state.categories || [];
+  let cat = null;
+  if (subject) {
+    cat = findCategory(state, subject);
+    if (!cat) {
+      const re = new RegExp(`(^| )${subject.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( |$)`);
+      const hits = cats.filter(c => c.kind !== 'vacation' && re.test(norm(c.name)));
+      if (hits.length > 1) return { status: 'missing', intent: asIntent, message: `Lequel : ${hits.map(c => c.name).join(' ou ')} ?` };
+      cat = hits[0] || null;
+    }
+    if (!cat) {
+      const shown = (m[1].trim().replace(/^(?:(?:mon|ma|le|la)\s+|l')/, '').replace(/\bmaitre(?:sse)?s? de stage\s*/, '').trim()) || subject;
+      const orig = text.match(new RegExp(shown.split(' ').map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+'), 'i'));
+      return { status: 'missing', intent: asIntent, message: `Je ne connais pas « ${orig ? orig[0] : shown} ». S'il s'agit de vos vacances, écrivez « vacances ${date ? describeDate(date) : 'du … au …'} ».` };
+    }
+  } else {
+    // « mon maître de stage est en vacances » sans nom : le stage qui a lieu sur ces dates
+    if (!date) return { status: 'missing', intent: asIntent, message: 'Quelles dates pour les vacances de votre maître de stage ?' };
+    const stages = cats.filter(c => c.kind === 'work' && c.subkind === 'stage');
+    const active = stages.filter(c => itemsOf(date).some(it => occurs(state, [c.id], startOf(it), endOf(it))));
+    if (active.length === 0) return { status: 'missing', intent: asIntent, message: `Il n'y a pas de stage ${describeDate(date)}.` };
+    if (active.length > 1) return { status: 'missing', intent: asIntent, message: `Quel stage : ${active.map(c => c.name).join(' ou ')} ?` };
+    cat = active[0];
+  }
+  return interpretOne(`${cat.name} en vacances ${rest}`.trim(), state, todayStr);
+}
+
