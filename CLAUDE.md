@@ -93,7 +93,8 @@ Modèle de données (`planning_state_v21`) :
 - Pas de LLM local (WebLLM, Transformers.js) : trop lourd, WebGPU insuffisant, qualité faible.
 - Décompte des vacances : année civile par défaut, configurable dans les réglages. **Ne comptent
   pas : samedis, dimanches, jours fériés** (décision du 2026-12-21) ; un jour couvert par deux
-  périodes de vacances compte une fois. Les cases restent affichées en vacances.
+  périodes de vacances compte une fois. Seules les cases décomptées sont colorées en vacances
+  (pas les samedis, dimanches, fériés ; pas de pastille vacances ces jours-là).
 - La couleur est toujours choisie par l'utilisateur. Le comportement (travail / vacances /
   neutre) est déduit des mots, jamais de la couleur.
 - Comportements à préserver : badges travail masqués pendant les vacances ; « X en vacances »
