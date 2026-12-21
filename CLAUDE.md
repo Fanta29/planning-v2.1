@@ -278,6 +278,9 @@ Modèle de données (`planning_state_v21`) :
       pluriel). Retirer une date sans année récente (« retire X le 11/12 » le 21/12, X = règle) visait
       l'année suivante : corrigé. 267 tests. Publié (« fusionne ») : `main` = `121c1a2`,
       `dpl_J6c7mgwbgE6NznULp5NyprBz3ufc` (retour arrière : `dpl_CpApkpLewgQVHrgGUKcRnmxzwjXC`).
+- [x] 2026-12-21 : maître de stage absent (M1–M6) et vacances sans week-ends ni fériés. Publié
+      (« fusionne direct ») : `main` = `dab0337`, `dpl_AGkJFJZCBgM7phk7PZhUZcQdGB4P`
+      (retour arrière : `dpl_J6c7mgwbgE6NznULp5NyprBz3ufc`). 282 tests.
 - [ ] Étape 5 — Interface (reste) : décompte global limité aux vacances, sélecteur de mois visiblement
       cliquable, résumé « ce que l'app a compris » + Annuler, journal local des phrases non
       comprises / passées par l'IA.
