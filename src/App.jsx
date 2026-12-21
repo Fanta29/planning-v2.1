@@ -13,6 +13,9 @@ import { recordOpen, recordMonthChange, recordPhrase, getMeasures } from './lib/
 // ============================================================
 // CONSTANTES
 // ============================================================
+// App réelle (pas une preview de test) : certains outils de mesure n'y sont pas affichés
+const IS_PRODUCTION = typeof location !== 'undefined' && location.hostname === 'planning-v2-1.vercel.app';
+
 const FR_MONTHS = ["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const FR_DAYS_FULL = ["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"];
 const FR_DAYS_SHORT = ["L","M","M","J","V","S","D"];
@@ -691,7 +694,7 @@ function SettingsSheet({ state, setState, theme, onClose, isMobile, counts, jour
           )}
       </Section>
 
-      <DiagnosticSection theme={theme} journal={journal} />
+      {!IS_PRODUCTION && <DiagnosticSection theme={theme} journal={journal} />}
 
       <JournalSection theme={theme} journal={journal} setJournal={setJournal} />
 
