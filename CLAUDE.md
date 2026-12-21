@@ -269,7 +269,8 @@ Modèle de données (`planning_state_v21`) :
       créées (`repairPluralWorkKinds` dans `parser.js`, appliquée par `storage.js` à l'ouverture et à
       l'import ; touche seulement les catégories neutres au nom contenant un mot du travail au
       pluriel). Retirer une date sans année récente (« retire X le 11/12 » le 21/12, X = règle) visait
-      l'année suivante : corrigé. 267 tests.
+      l'année suivante : corrigé. 267 tests. Publié (« fusionne ») : `main` = `121c1a2`,
+      `dpl_J6c7mgwbgE6NznULp5NyprBz3ufc` (retour arrière : `dpl_CpApkpLewgQVHrgGUKcRnmxzwjXC`).
 - [ ] Étape 5 — Interface (reste) : décompte global limité aux vacances, sélecteur de mois visiblement
       cliquable, résumé « ce que l'app a compris » + Annuler, journal local des phrases non
       comprises / passées par l'IA.
