@@ -13,7 +13,8 @@ import { recordOpen, recordMonthChange, recordPhrase, getMeasures } from './lib/
 // ============================================================
 // CONSTANTES
 // ============================================================
-// App réelle (pas une preview de test) : certains outils de mesure n'y sont pas affichés
+// App réelle (pas une preview de test) : diagnostic de vitesse et journal des phrases IA
+// n'y sont pas affichés (le journal continue d'être enregistré sur l'appareil)
 const IS_PRODUCTION = typeof location !== 'undefined' && location.hostname === 'planning-v2-1.vercel.app';
 
 const FR_MONTHS = ["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
@@ -696,7 +697,7 @@ function SettingsSheet({ state, setState, theme, onClose, isMobile, counts, jour
 
       {!IS_PRODUCTION && <DiagnosticSection theme={theme} journal={journal} />}
 
-      <JournalSection theme={theme} journal={journal} setJournal={setJournal} />
+      {!IS_PRODUCTION && <JournalSection theme={theme} journal={journal} setJournal={setJournal} />}
 
       <Section title="Données" theme={theme}>
         <DataTransfer theme={theme} state={state} setState={setState} />
