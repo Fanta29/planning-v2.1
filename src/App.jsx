@@ -930,6 +930,9 @@ function computeCounts(state, refDate) {
   const vacIds = new Set(vacationCats.map(c => c.id));
   const vacByMonth = {};
   let vacationTotal = 0;
+  // Samedis et dimanches non comptés (décision du 2026-12-21) ; un jour couvert par deux
+  // périodes de vacances n'est compté qu'une fois.
+  const vacDays = new Set();
   for (const e of state.events) {
     if (!vacIds.has(e.categoryId)) continue;
     const eStart = parseDate(e.startDate);
@@ -937,9 +940,13 @@ function computeCounts(state, refDate) {
     const it = new Date(Math.max(eStart, start));
     const itEnd = new Date(Math.min(eEnd, end));
     while (it <= itEnd) {
-      const m = it.getMonth();
-      vacByMonth[m] = (vacByMonth[m] || 0) + 1;
-      vacationTotal++;
+      const ds = fmtDate(it);
+      if (mondayIdx(it) < 5 && !vacDays.has(ds)) {
+        vacDays.add(ds);
+        const m = it.getMonth();
+        vacByMonth[m] = (vacByMonth[m] || 0) + 1;
+        vacationTotal++;
+      }
       it.setDate(it.getDate() + 1);
     }
   }
