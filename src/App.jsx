@@ -930,7 +930,7 @@ function computeCounts(state, refDate) {
   const vacIds = new Set(vacationCats.map(c => c.id));
   const vacByMonth = {};
   let vacationTotal = 0;
-  // Samedis et dimanches non comptés (décision du 2026-12-21) ; un jour couvert par deux
+  // Samedis, dimanches et jours fériés non comptés (décision du 2026-12-21) ; un jour couvert par deux
   // périodes de vacances n'est compté qu'une fois.
   const vacDays = new Set();
   for (const e of state.events) {
@@ -941,7 +941,7 @@ function computeCounts(state, refDate) {
     const itEnd = new Date(Math.min(eEnd, end));
     while (it <= itEnd) {
       const ds = fmtDate(it);
-      if (mondayIdx(it) < 5 && !vacDays.has(ds)) {
+      if (mondayIdx(it) < 5 && !isHoliday(it) && !vacDays.has(ds)) {
         vacDays.add(ds);
         const m = it.getMonth();
         vacByMonth[m] = (vacByMonth[m] || 0) + 1;
