@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react';
 import {
-  ChevronLeft, ChevronRight, Send, Trash2, List, Loader2, RotateCcw, X,
+  ChevronLeft, ChevronRight, ChevronDown, Send, Trash2, List, Loader2, RotateCcw, X,
   Settings as SettingsIcon, Sun, Moon, Monitor,
 } from 'lucide-react';
 import { loadState, saveState, exportState, parseImport, loadJournal, saveJournal, EMPTY_JOURNAL } from './lib/storage.js';
@@ -629,7 +629,7 @@ function SettingsSheet({ state, setState, theme, onClose, isMobile, counts, jour
           ]} />
       </Section>
 
-      <Section title="Décompte des vacances" theme={theme}>
+      <Section title="Période de décompte (vacances, stages, travail)" theme={theme}>
         <SegmentedControl theme={theme}
           value={isCustom ? 'custom' : period}
           onChange={v => {
@@ -651,10 +651,10 @@ function SettingsSheet({ state, setState, theme, onClose, isMobile, counts, jour
               onChange={(d,m) => setCustomPeriod({ endDay: d, endMonth: m })} />
           </div>
         )}
-        <CountSummary theme={theme} title="Total" value={`${counts.vacationTotal} jours`} />
+        <CountSummary theme={theme} title="Vacances" value={`${counts.vacationTotal} jours`} />
       </Section>
 
-      <Section title="Décompte des stages" theme={theme}>
+      <Section title={`Décompte des stages (${counts.periodLabel})`} theme={theme}>
         {Object.entries(counts.stages).length === 0
           ? <Empty theme={theme} />
           : (
@@ -669,7 +669,7 @@ function SettingsSheet({ state, setState, theme, onClose, isMobile, counts, jour
           )}
       </Section>
 
-      <Section title="Décompte du travail" theme={theme}>
+      <Section title={`Décompte du travail (${counts.periodLabel})`} theme={theme}>
         {Object.entries(counts.work).length === 0
           ? <Empty theme={theme} />
           : (
@@ -928,6 +928,16 @@ function getVacationPeriodBounds(setting, refDate) {
   return { start: new Date(y, 0, 1), end: new Date(y, 11, 31) };
 }
 
+// Libellé court de la période de décompte : « 2026 », « 2025-2026 », « 01/03/2026 → 28/02/2027 »
+function periodLabel(setting, start, end) {
+  if (typeof setting === 'object' && setting !== null) {
+    const f = d => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+    return `${f(start)} → ${f(end)}`;
+  }
+  if (setting === 'university') return `${start.getFullYear()}-${end.getFullYear()}`;
+  return `${start.getFullYear()}`;
+}
+
 function computeCounts(state, refDate) {
   const { start, end } = getVacationPeriodBounds(state.settings.vacationPeriod, refDate);
 
@@ -950,10 +960,9 @@ function computeCounts(state, refDate) {
     }
   }
 
-  // Travail / stages : on compte sur l'année civile en cours pour rester simple
-  const y = refDate.getFullYear();
-  const wkStart = new Date(y, 0, 1);
-  const wkEnd = new Date(y, 11, 31);
+  // Travail / stages : même période de décompte que les vacances (réglage unique)
+  const wkStart = start;
+  const wkEnd = end;
   const stages = {}, work = {}, colors = {};
   const workCats = [];
   for (const c of state.categories) {
@@ -1005,7 +1014,8 @@ function computeCounts(state, refDate) {
   }
   const stagesTotal = Object.values(stages).reduce((a,b)=>a+b, 0);
   const workTotal = Object.values(work).reduce((a,b)=>a+b, 0);
-  return { vacByMonth, vacationTotal, stages, stagesTotal, work, workTotal, colors, periodStart: start, periodEnd: end };
+  return { vacByMonth, vacationTotal, stages, stagesTotal, work, workTotal, colors, periodStart: start, periodEnd: end,
+    periodLabel: periodLabel(state.settings.vacationPeriod, start, end) };
 }
 
 // ============================================================
@@ -1227,8 +1237,14 @@ export default function App() {
       }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isMobile ? 8 : 0 }}>
           <div>
-            {/* Sélecteur de mois en dropdown */}
-            <select value={`${year}-${month}`} onChange={(e) => {
+            {/* Sélecteur de mois en dropdown : fond teinté + flèche ▾ pour montrer qu'il est cliquable */}
+            <span style={{
+              position: 'relative', display: 'inline-flex', alignItems: 'center',
+              background: theme.gridLight, borderRadius: 10,
+              padding: isMobile ? '2px 6px 2px 10px' : '2px 6px 2px 8px',
+              marginLeft: isMobile ? -10 : -8,
+            }}>
+            <select aria-label="Choisir le mois" value={`${year}-${month}`} onChange={(e) => {
               const [y, m] = e.target.value.split('-').map(Number);
               goToMonth(y, m);
             }} style={{
@@ -1237,7 +1253,7 @@ export default function App() {
               fontWeight: isMobile ? 700 : 500,
               color: theme.textPrimary,
               letterSpacing: isMobile ? -0.4 : 0.3,
-              cursor: 'pointer', padding: 0,
+              cursor: 'pointer', padding: 0, paddingRight: isMobile ? 24 : 20,
               appearance: 'none', WebkitAppearance: 'none',
               fontFamily: 'inherit',
             }}>
@@ -1245,6 +1261,9 @@ export default function App() {
                 <option key={`${y}-${m}`} value={`${y}-${m}`}>{FR_MONTHS[m - 1]} {y}</option>
               ))}
             </select>
+            <ChevronDown size={isMobile ? 20 : 16} color={theme.accent} aria-hidden="true"
+              style={{ position: 'absolute', right: 6, pointerEvents: 'none' }} />
+            </span>
             {isMobile && (
               <button onClick={goToToday} title="Revenir à aujourd'hui" style={{
                 margin: 0, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer',
@@ -1299,7 +1318,7 @@ export default function App() {
           {/* Compteur stages */}
           {Object.keys(counts.stages).length > 0 && (
             <CountBlock theme={theme} isMobile={isMobile}
-              title={`Stages ${today.getFullYear()}`}
+              title={`Stages ${counts.periodLabel}`}
               items={Object.entries(counts.stages).map(([name, n]) => ({
                 name, value: n, color: counts.colors[name] || theme.accent,
               }))}
@@ -1309,7 +1328,7 @@ export default function App() {
           {/* Compteur travail régulier */}
           {Object.keys(counts.work).length > 0 && (
             <CountBlock theme={theme} isMobile={isMobile}
-              title={`Travail ${today.getFullYear()}`}
+              title={`Travail ${counts.periodLabel}`}
               items={Object.entries(counts.work).map(([name, n]) => ({
                 name, value: n, color: counts.colors[name] || theme.accent,
               }))}
@@ -1319,7 +1338,7 @@ export default function App() {
           {/* Compteur vacances */}
           {counts.vacationTotal > 0 && (
             <CountBlock theme={theme} isMobile={isMobile}
-              title={`Vacances (${typeof state.settings.vacationPeriod === 'object' ? 'période personnalisée' : (state.settings.vacationPeriod === 'university' ? 'année universitaire' : 'année civile')})`}
+              title={`Vacances ${counts.periodLabel}`}
               items={Object.entries(counts.vacByMonth).sort(([a],[b])=>parseInt(a)-parseInt(b)).map(([m,n]) => ({
                 name: FR_MONTHS[parseInt(m)].slice(0, 3), value: `${n}j`, color: '#FFB5B5',
               }))}
