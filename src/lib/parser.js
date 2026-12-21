@@ -37,10 +37,9 @@ const GARDE_WORDS = ['garde', 'gardes', 'astreinte', 'astreintes', 'demi-garde',
 const WORK_WORDS = [
   'travail', 'travailler', 'taf', 'taffer', 'boulot', 'bosser', 'job', 'taffe', 'work', 'working',
   'stage', 'internat', 'externat', 'consultation', 'consult', 'rdv pro', 'rendez-vous pro',
-  'reunion', 'meeting', 'briefing', 'presentation', 'formation', 'seminaire', 'conf', 'conference',
-  'cours', 'td', 'tp', 'examen', 'partiel', 'oral', 'soutenance', 'mission', 'contrat', 'prestation',
+  'examen', 'partiel', 'oral', 'soutenance', 'mission', 'contrat', 'prestation',
   'mandat', 'deplacement pro', 'voyage pro', 'deplacement professionnel', 'business trip', 'had',
-  'rcp', 'staff', 'visite', 'tournee', 'vacation pro', 'seance', 'atelier pro',
+  'visite', 'tournee', 'vacation pro',
   // vocabulaire hospitalier (décision du 2026-12-06) ; « DES » en majuscules est vérifié à part
   'bloc', 'hdj', 'hopital de jour', 'consultations', 'urgences', 'urgence', 'sau', 'rea', 'reanimation',
   'contre-visite', 'contre visite',
@@ -48,6 +47,9 @@ const WORK_WORDS = [
 // « repos de garde » : ni vacances ni travail (décision du 2026-12-06)
 const REST_AFTER_GARDE = [' repos de garde ', ' repos post-garde ', ' repos post garde ', ' repos de securite '];
 const STAGE_WORDS = ['stage', 'internat', 'externat'];
+// Réunions, formations, cours… : NE SONT PLUS du travail (décision G2 du 2026-12-21) — pas comptés
+const NOT_WORK_ANYMORE = ['reunion', 'meeting', 'briefing', 'presentation', 'formation', 'seminaire', 'conf',
+  'conference', 'cours', 'td', 'tp', 'rcp', 'staff', 'seance', 'atelier pro'];
 // « cours de sport » est un loisir, pas du travail
 const LEISURE_WORDS = ['sport', 'foot', 'football', 'yoga', 'danse', 'musique', 'piano', 'guitare', 'tennis',
   'natation', 'piscine', 'gym', 'muscu', 'boxe', 'escalade', 'running', 'cuisine', 'theatre', 'dessin',
@@ -1111,6 +1113,8 @@ export function interpret(text, state, todayStr) {
   if (/\?\s*$/.test(t) || QUESTION_RE.test(nt)) {
     return { status: 'missing', intent: { action: 'question' }, message: 'Je ne sais pas encore répondre aux questions. Pour ajouter quelque chose, écrivez par exemple « foot vendredi ».' };
   }
+  const counting = interpretCounting(t, state);
+  if (counting) return counting;
   const absence = interpretAbsence(t, state, todayStr);
   if (absence) return absence;
   const splits = [/\s*[,;]\s*|\s+(?:et|puis)\s+/i, /\s+(?:et|puis)\s+/i, /\s*[,;]\s*/];
@@ -1429,15 +1433,26 @@ export function repairPluralWorkKinds(categories) {
   if (!Array.isArray(categories)) return { categories, repaired: [] };
   const repaired = [];
   const out = categories.map(c => {
-    if (!c || c.kind !== 'neutral' || !c.name) return c;
+    if (!c || !c.name) return c;
+    if (c.kind === 'work' && c.subkind === 'regular') {
+      // G4 : réunions, formations, cours… ne sont plus du travail → non comptés, sauf si le nom
+      // contient aussi un vrai mot du travail
+      const n2 = ` ${norm(c.name).replace(/[^a-z0-9-]+/g, ' ').trim()} `;
+      const anyW = list => list.some(w => n2.includes(` ${w} `) || n2.includes(` ${w}s `) || n2.includes(` ${w}x `));
+      if (anyW(NOT_WORK_ANYMORE) && !anyW(WORK_WORDS) && !/\bDES\b/.test(c.name)) {
+        repaired.push(c.name);
+        return { ...c, kind: 'neutral', subkind: null };
+      }
+      return c;
+    }
+    if (c.kind !== 'neutral') return c;
     const n = ` ${norm(c.name).replace(/[^a-z0-9-]+/g, ' ').trim()} `;
     const plural = list => list.some(w => n.includes(` ${w}s `) || n.includes(` ${w}x `));
     const any = list => list.some(w => n.includes(` ${w} `) || n.includes(` ${w}s `) || n.includes(` ${w}x `));
-    if (!plural(WORK_WORDS) || any(LEISURE_WORDS) || any(GARDE_WORDS) || any(VACATION_WORDS)) return c;
-    if (REST_AFTER_GARDE.some(w => n.includes(w))) return c;
-    const subkind = any(STAGE_WORDS) ? 'stage' : 'regular';
+    // G4 (2026-12-21) : uniquement les stages au pluriel (« stages Goff »)
+    if (!plural(STAGE_WORDS) || any(LEISURE_WORDS) || any(GARDE_WORDS) || any(VACATION_WORDS)) return c;
     repaired.push(c.name);
-    return { ...c, kind: 'work', subkind };
+    return { ...c, kind: 'work', subkind: 'stage' };
   });
   return { categories: out, repaired };
 }
@@ -1491,5 +1506,33 @@ function interpretAbsence(text, state, todayStr) {
     cat = active[0];
   }
   return interpretOne(`${cat.name} en vacances ${rest}`.trim(), state, todayStr);
+}
+
+// ------------------------------------------------------------
+// CHANGER LE DÉCOMPTE D'UNE CATÉGORIE (G3, validé le 2026-12-21)
+// « GRIF ne compte pas » → non compté ; « GRIF est un stage » → stage ;
+// « GRIF compte comme travail » → travail. Jours, couleur et événements inchangés.
+const COUNT_PATTERNS = [
+  [/^(.+?)\s+(?:ne\s+compte(?:nt)?\s+(?:pas|plus)|n'est\s+ni\s+un\s+stage\s+ni\s+du\s+travail|ne\s+sont\s+ni\s+des\s+stages\s+ni\s+du\s+travail|n'est\s+pas\s+(?:un\s+stage|du\s+travail)|ne\s+sont\s+pas\s+(?:des\s+stages|du\s+travail))$/, 'neutral', null],
+  [/^(.+?)\s+(?:(?:est|sont)\s+(?:un|des)\s+stages?|compte(?:nt)?\s+comme\s+(?:un\s+|des\s+)?stages?)$/, 'work', 'stage'],
+  [/^(.+?)\s+(?:(?:est|sont)\s+du\s+travail|compte(?:nt)?\s+comme\s+(?:du\s+)?travail)$/, 'work', 'regular'],
+];
+function interpretCounting(text, state) {
+  const n = norm(text).replace(/[’`]/g, "'").replace(/[!.\s]+$/, '').replace(/\s+/g, ' ').trim();
+  for (const [re, kind, subkind] of COUNT_PATTERNS) {
+    const m = re.exec(n);
+    if (!m) continue;
+    const subject = m[1].replace(/^(?:(?:le|la|les)\s+|l')/, '').trim();
+    // même nombre de mots, pris dans la phrase tapée (majuscules et accents d'origine)
+    const origWords = text.trim().replace(/^(?:(?:le|la|les)\s+|l['’])/i, '').split(/\s+/);
+    const shown = origWords.slice(0, subject.split(' ').length).join(' ');
+    const intent = { action: 'modify', change: { type: 'counting', kind, subkind }, label: subject };
+    const cat = findCategory(state, subject);
+    if (!cat) return { status: 'missing', intent, message: `Je ne connais pas « ${shown} ».` };
+    if (cat.kind === 'vacation') return { status: 'missing', intent, message: `« ${cat.name} » est une catégorie de vacances : elle reste comptée en vacances.` };
+    const what = kind === 'neutral' ? "n'est plus compté" : subkind === 'stage' ? 'compté en stage' : 'compté en travail';
+    return { status: 'ok', intent, actions: [{ type: 'update_category', name: cat.name, kind, subkind }], summary: `${cat.name} : ${what}` };
+  }
+  return null;
 }
 

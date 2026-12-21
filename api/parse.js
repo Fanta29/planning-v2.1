@@ -16,11 +16,10 @@ const PRIMARY_TIMEOUT_MS = 5000;
 // Mêmes listes que le parser natif (src/lib/parser.js) — garder les deux à jour.
 const WORK_REGULAR_SYNONYMS = [
   'travail', 'travailler', 'taf', 'taffer', 'taffe', 'boulot', 'bosser', 'job', 'work', 'working',
-  'consultation', 'consult', 'rdv pro', 'rendez-vous pro', 'réunion', 'meeting', 'briefing',
-  'présentation', 'formation', 'séminaire', 'conf', 'conférence', 'cours', 'td', 'tp', 'examen',
+  'consultation', 'consult', 'rdv pro', 'rendez-vous pro', 'examen',
   'partiel', 'oral', 'soutenance', 'mission', 'contrat', 'prestation', 'mandat', 'déplacement pro',
-  'voyage pro', 'déplacement professionnel', 'business trip', 'HAD', 'RCP', 'staff', 'visite',
-  'tournée', 'vacation pro', 'séance', 'atelier pro', 'bloc', 'HDJ', 'hôpital de jour', 'consultations',
+  'voyage pro', 'déplacement professionnel', 'business trip', 'HAD', 'visite',
+  'tournée', 'vacation pro', 'bloc', 'HDJ', 'hôpital de jour', 'consultations',
   'urgences', 'SAU', 'réa', 'réanimation', 'DES', 'contre-visite',
 ];
 
@@ -144,13 +143,15 @@ Chaque catégorie a un "kind" et éventuellement un "subkind" :
 
 2. **kind = "work" + subkind = "stage"** : stages, internat, externat...
    - Déclenché par : ${STAGE_SYNONYMS.join(', ')}
-   - Tu peux aussi considérer un nom de personne associé à un stage (Montalvo, Le Bris...) comme un stage
+   - JAMAIS à partir d'un nom seul (personne, sigle : « Montalvo », « GRIF ») : sans mot de stage, kind = "neutral"
    - Les jours fériés sont EXCLUS automatiquement
 
 3. **kind = "work" + subkind = "regular"** : travail régulier
    - Déclenché par : ${WORK_REGULAR_SYNONYMS.join(', ')}
    - Les jours fériés sont EXCLUS automatiquement
    - « cours de sport », « cours de piano »… sont des loisirs (neutral), pas du travail
+   - Réunion, meeting, briefing, présentation, formation, séminaire, conférence, cours, TD, TP, RCP,
+     staff, séance, GRIF, SASPAS… ne sont PAS du travail : kind = "neutral" (non comptés)
 
 4. **kind = "work" + subkind = "garde"** : gardes et astreintes
    - Déclenché par : ${GARDE_SYNONYMS.join(', ')}
@@ -234,12 +235,12 @@ EXEMPLES CRITIQUES
 ==========================================
 
 "Montalvo en vert les jeudis"
-→ create_category(name:"Montalvo", pillColor:"#34C759", cellColor:"none", kind:"work", subkind:"stage")
+→ create_category(name:"Montalvo", pillColor:"#34C759", cellColor:"none", kind:"neutral", subkind:"none")  (nom seul : non compté)
 → add_recurring(categoryName:"Montalvo", weekdays:[3])
 
 "Andro en rose pastel les vendredis"
 (pastel pour pilule = OK, c'est la pilule qui est rose pastel)
-→ create_category(name:"Andro", pillColor:"#FFD5E5", cellColor:"none", kind:"work", subkind:"stage")
+→ create_category(name:"Andro", pillColor:"#FFD5E5", cellColor:"none", kind:"neutral", subkind:"none")
 → add_recurring(categoryName:"Andro", weekdays:[4])
 
 "HAD en mauve les lundis, fond lavande pastel"
@@ -261,8 +262,8 @@ EXEMPLES CRITIQUES
 → add_event(categoryName:"Andro", label:"Andro", startDate:"2026-06-10")
 → add_event(categoryName:"Andro", label:"Andro", startDate:"2026-06-11")
 
-"Topo le 26/05"
-→ create_category(name:"Topo", pillColor:"#007AFF", cellColor:"none", kind:"work", subkind:"stage")
+"Topo le 26/05" (nom seul, aucun mot de stage ou de travail : NON compté)
+→ create_category(name:"Topo", pillColor:"none", cellColor:"none", kind:"neutral", subkind:"none")
 → add_event(categoryName:"Topo", label:"Topo", startDate:"2026-05-26")
 
 "mode nuit"

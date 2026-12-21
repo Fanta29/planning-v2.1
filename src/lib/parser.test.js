@@ -241,14 +241,14 @@ describe('dates relatives', () => {
   it('demain foot', () => {
     expect(run('demain foot').intent).toMatchObject({ date: { type: 'single', date: '2026-10-16' }, label: 'foot' });
   });
-  it('lundi prochain réunion → travail', () => {
-    expect(run('lundi prochain réunion').intent).toMatchObject({ date: { type: 'single', date: '2026-10-19' }, label: 'réunion', kind: 'work' });
+  it('lundi prochain réunion → non compté (G2)', () => {
+    expect(run('lundi prochain réunion').intent).toMatchObject({ date: { type: 'single', date: '2026-10-19' }, label: 'réunion', kind: 'neutral' });
   });
   it('ce week-end vacs → samedi + dimanche', () => {
     expect(run('ce week-end vacs').intent).toMatchObject({ kind: 'vacation', date: { type: 'range', start: '2026-10-17', end: '2026-10-18' } });
   });
-  it('dans 2 semaines RCP → travail', () => {
-    expect(run('dans 2 semaines RCP').intent).toMatchObject({ date: { type: 'single', date: '2026-10-29' }, label: 'RCP', kind: 'work' });
+  it('dans 2 semaines RCP → non compté (G2)', () => {
+    expect(run('dans 2 semaines RCP').intent).toMatchObject({ date: { type: 'single', date: '2026-10-29' }, label: 'RCP', kind: 'neutral' });
   });
   it('après-demain foot', () => {
     expect(run('après-demain foot').intent.date).toEqual({ type: 'single', date: '2026-10-17' });
@@ -267,7 +267,7 @@ describe('heures', () => {
   });
   it('réunion 9h-12h le 03/12', () => {
     const r = run('réunion 9h-12h le 03/12');
-    expect(r.intent).toMatchObject({ label: 'réunion', kind: 'work', time: { start: '09:00', end: '12:00' }, date: { type: 'single', date: '2026-12-03' } });
+    expect(r.intent).toMatchObject({ label: 'réunion', kind: 'neutral', time: { start: '09:00', end: '12:00' }, date: { type: 'single', date: '2026-12-03' } });
   });
   it('l\'heure est lisible dans le résumé (9h-12h, pas 09h-12h)', () => {
     expect(run('réunion 9h-12h le 03/12').summary).toMatch(/ 9h-12h/);
@@ -395,9 +395,9 @@ describe('synonymes et types', () => {
   it('« tu vas » : « vas » (3 lettres) n\'est pas corrigé en vacances', () => {
     expect(run('tu vas au cinéma le 12/11').intent.kind).toBe('neutral');
   });
-  it('« HAD » et « staff » sont du travail', () => {
+  it('« HAD » est du travail, « staff » non (G2)', () => {
     expect(run('HAD le 12/11').intent.kind).toBe('work');
-    expect(run('staff le 12/11').intent.kind).toBe('work');
+    expect(run('staff le 12/11').intent.kind).toBe('neutral');   // G2 : plus du travail
   });
 });
 
@@ -668,9 +668,9 @@ describe('A — moments de la journée', () => {
     expect(last(r)).toMatchObject({ type: 'add_event', label: 'foot (soir)', startDate: '2026-10-16' });
   });
   it('foot ce soir → aujourd\'hui', () => expect(last(run('foot ce soir'))).toMatchObject({ label: 'foot (soir)', startDate: '2026-10-15' }));
-  it('réunion demain matin → travail, « réunion (matin) »', () => {
+  it('réunion demain matin → « réunion (matin) », non compté (G2)', () => {
     const r = run('réunion demain matin');
-    expect(r.intent.kind).toBe('work');
+    expect(r.intent.kind).toBe('neutral');
     expect(last(r)).toMatchObject({ label: 'réunion (matin)', startDate: '2026-10-16' });
   });
   it('consultations le 12/11 après-midi', () => expect(last(run('consultations le 12/11 après-midi'))).toMatchObject({ label: 'consultations (après-midi)' }));
@@ -875,7 +875,7 @@ describe('mots du travail au pluriel', () => {
     ['stages Goff les mardis', 'work', 'stage'],
     ['stages chez Goff le 01/12', 'work', 'stage'],
     ['internats les lundis', 'work', 'stage'],
-    ['réunions SASPAS le 12/11', 'work', 'regular'],
+    ['réunions SASPAS le 12/11', 'neutral', null],   // G2
     ['examens le 12/11', 'work', 'regular'],
     ['cours de piano les mardis', 'neutral', null],
     ['cours de sports les mardis', 'neutral', null],
@@ -984,5 +984,34 @@ describe('sigles jamais corrigés', () => {
     expect(r.status).toBe('ok');
     expect(r.actions.find(a => a.type === 'create_category')).toMatchObject({ name: 'GRIF', kind: 'neutral' });
   });
+});
+
+// ------------------------------------------------------------
+// G1–G4 validés le 2026-12-21 : seuls stages, gardes et vrais mots du travail sont comptés
+describe('changer le décompte d\'une catégorie (G3)', () => {
+  const GRIF = { id: 'c_grif', name: 'GRIF', pillColor: '#FFCC00', cellColor: null, kind: 'work', subkind: 'stage' };
+  const st = { ...ETAT, categories: [...ETAT.categories, GRIF],
+    events: [...ETAT.events, { id: 'e_g', categoryId: 'c_grif', label: 'GRIF', startDate: '2026-11-12', endDate: '2026-11-12' }] };
+  const kindOf = (phrase) => {
+    const r = run(phrase, st);
+    expect(r.status).toBe('ok');
+    const ns = applyActions(st, r.actions).newState;
+    expect(ns.events).toEqual(st.events);   // jours inchangés
+    const c = ns.categories.find(x => x.id === 'c_grif');
+    expect(c.pillColor).toBe('#FFCC00');    // couleur inchangée
+    return [c.kind, c.subkind];
+  };
+  for (const p of ['GRIF ne compte pas', 'le GRIF ne compte plus', "GRIF n'est pas un stage", "GRIF n'est ni un stage ni du travail", "GRIF n'est pas du travail"]) {
+    it(`« ${p} » → non compté`, () => expect(kindOf(p)).toEqual(['neutral', null]));
+  }
+  it('« GRIF est un stage » → stage', () => expect(kindOf('GRIF est un stage')).toEqual(['work', 'stage']));
+  it('« GRIF compte comme travail » → travail', () => expect(kindOf('GRIF compte comme travail')).toEqual(['work', 'regular']));
+  it('« réunions SASPAS ne comptent pas » (catégorie au singulier) → non compté', () => {
+    const s2 = { ...ETAT, categories: [...ETAT.categories, { id: 'c_r', name: 'réunion SASPAS', pillColor: '#FF3B30', cellColor: null, kind: 'work', subkind: 'regular' }] };
+    const r = run('réunions SASPAS ne comptent pas', s2);
+    expect(r.status).toBe('ok');
+    expect(applyActions(s2, r.actions).newState.categories.find(c => c.id === 'c_r').kind).toBe('neutral');
+  });
+  it('inconnu → message', () => expect(run('Dupont ne compte pas', st).message).toBe('Je ne connais pas « Dupont ».'));
 });
 

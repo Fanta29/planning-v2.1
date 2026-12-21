@@ -68,12 +68,12 @@ describe('réparation des catégories au pluriel', () => {
     ],
     recurringRules: [...PROD_V21.recurringRules, { id: 'rg', categoryId: 'g', weekdays: [1], startDate: '2026-12-01', endDate: '2027-04-30', exceptions: ['2026-12-22'] }],
   };
-  it('range « stages Goff » en stage et « réunions SASPAS » en travail, sans rien toucher d\'autre', () => {
+  it('range « stages Goff » en stage ; « réunions SASPAS » n\'est pas compté (G4) ; rien d\'autre ne change', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(avant));
     const s = loadState(DEFAULT);
     const by = Object.fromEntries(s.categories.map(c => [c.name, c]));
     expect(by['stages Goff']).toEqual({ ...avant.categories.find(c => c.id === 'g'), kind: 'work', subkind: 'stage' });
-    expect(by['réunions SASPAS']).toMatchObject({ kind: 'work', subkind: 'regular', pillColor: '#FF3B30' });
+    expect(by['réunions SASPAS']).toMatchObject({ kind: 'neutral', pillColor: '#FF3B30' });
     expect(by['cours de piano'].kind).toBe('neutral');
     expect(by['foot'].kind).toBe('neutral');
     for (const c of PROD_V21.categories) expect(by[c.name]).toEqual(c);
@@ -84,3 +84,21 @@ describe('réparation des catégories au pluriel', () => {
     expect(state.categories.find(c => c.id === 'g')).toMatchObject({ kind: 'work', subkind: 'stage' });
   });
 });
+
+describe('G4 : réunions déjà rangées en travail → non comptées', () => {
+  it('« réunion SASPAS » (travail) devient non compté ; « HAD » et « consultations » restent du travail', () => {
+    const d = { ...PROD_V21, categories: [
+      { id: 'a', name: 'réunion SASPAS', pillColor: '#FF3B30', cellColor: null, kind: 'work', subkind: 'regular' },
+      { id: 'b', name: 'HAD', pillColor: '#A29BFE', cellColor: null, kind: 'work', subkind: 'regular' },
+      { id: 'c', name: 'consultations', pillColor: '#007AFF', cellColor: null, kind: 'work', subkind: 'regular' },
+      { id: 'd', name: 'stages Goff', pillColor: '#FFCC00', cellColor: null, kind: 'work', subkind: 'stage' },
+    ] };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(d));
+    const by = Object.fromEntries(loadState(DEFAULT).categories.map(c => [c.name, c]));
+    expect(by['réunion SASPAS']).toMatchObject({ kind: 'neutral', subkind: null, pillColor: '#FF3B30' });
+    expect(by['HAD'].kind).toBe('work');
+    expect(by['consultations'].kind).toBe('work');
+    expect(by['stages Goff']).toMatchObject({ kind: 'work', subkind: 'stage' });
+  });
+});
+
