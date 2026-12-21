@@ -125,6 +125,11 @@ Modèle de données (`planning_state_v21`) :
   = prochaine occurrence de ces jours (aujourd'hui inclus).
 - **« X en vacances »** : X inconnu, ou catégorie sans règle récurrente → question, rien
   n'est retiré.
+- **Maître de stage absent (M1–M6, validé le 2026-12-21)** : « Goff (est/sera) en vacances / absent(e) /
+  en congé(s) du … » → la catégorie dont le nom contient « Goff » est suspendue (exceptions), ce ne
+  sont pas les vacances de l'utilisateur ; plusieurs catégories → « Lequel : A ou B ? » ; inconnu →
+  question. « mon maître de stage est en vacances du … » sans nom → le seul stage actif ces jours-là
+  (plusieurs → « Quel stage : … ? », aucun → message). « stage Goff » = « stages Goff ».
 - **Fond de case** : « en fond vert les lundis » colore le fond des cases des jours concernés
   (liste `backgrounds`), comme les vacances perso. Ce n'est ni une catégorie ni une pastille.
 - **Garde, astreinte** : travail (décomptées), sous-type `garde`, mais ce sont des
