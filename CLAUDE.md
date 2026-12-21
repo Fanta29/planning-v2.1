@@ -80,7 +80,8 @@ Modèle de données (`planning_state_v21`) :
 - `dayNotes[]` : `{ id, date, text }`
 - `backgrounds[]` : `{ id, color, weekdays[]|null, startDate, endDate, exceptions[] }` (fonds de
   case ; absent des anciennes données → liste vide)
-- `settings` : `{ vacationPeriod: 'civil'|'university'|{startMonth,startDay,endMonth,endDay}, theme }`
+- `settings` : `{ vacationPeriod: 'civil'|'university'|{startDay,startMonth,startYear?,endDay,endMonth,endYear?}, theme }`
+  (période de décompte commune aux vacances, stages et travail ; sans année = revient chaque année)
 
 ## Décisions prises (ne pas rouvrir)
 
@@ -251,6 +252,11 @@ Modèle de données (`planning_state_v21`) :
       `dpl_DpMPJmS2u8de2tbp7XfDmUoN8vRE` (retour arrière : `dpl_NT5d1H7fsjUzANca8gXpwsgSpj7V`).
       **Attention iPhone** : l'icône ne se met à jour qu'en supprimant puis rajoutant l'app, et cette
       suppression peut effacer ses données → toujours exporter avant, réimporter après.
+- [x] 2026-12-21 : période personnalisée avec **année** de début et de fin (dates fixes ; ancien
+      réglage sans année toujours lu, revient chaque année, années ajoutées à la 1re modification).
+      Calcul dans `src/lib/period.js` (tests `period.test.js`). Diagnostic de vitesse masqué sur
+      `planning-v2-1.vercel.app` (visible sur les previews). Publié : `main` = `d5068e6`,
+      `dpl_GHydiCLdZf36HjnHue25oKA7JqHh` (retour arrière : `dpl_DpMPJmS2u8de2tbp7XfDmUoN8vRE`). 253 tests.
 - [ ] Étape 5 — Interface (reste) : décompte global limité aux vacances, sélecteur de mois visiblement
       cliquable, résumé « ce que l'app a compris » + Annuler, journal local des phrases non
       comprises / passées par l'IA.
