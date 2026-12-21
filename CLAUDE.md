@@ -224,11 +224,14 @@ Modèle de données (`planning_state_v21`) :
       (bouton d'export seul), puis réimporter la sauvegarde si besoin.
       Modèles Gemini revérifiés le 2026-12-06 : 3.5-flash-lite et 3.8-flash toujours en service ;
       gemini-2.5-flash (production V2.1.1) retiré, redirigé vers 3.5-flash-lite depuis le 1/12.
-- [x] 2026-12-21 (branche V3, pas encore en production) : **décision utilisateur : la période de
+- [x] 2026-12-21 (branche V3) : **décision utilisateur : la période de
       décompte choisie (civile / universitaire / personnalisée) s'applique à TOUT** (vacances,
       stages, travail), titres « Stages 2026-2027 » etc. Sélecteur de mois : fond teinté + flèche ▾
       (option a). Chemin IA retesté en réel depuis le conteneur (hôte `planning-v2-1.vercel.app`
       autorisé) : Flash-Lite répond ; un 503 du principal a été rattrapé par les reprises (~5 s).
+      **Publié en production le 2026-12-21** (« fusionne », sauvegarde rappelée) : `main` = `f06800f`,
+      déploiement `dpl_HXDUZTRv17PzFKdg34RUG44eWZJn`. Retour arrière : redéployer
+      `dpl_5Pqa2eYbvnqebqExK7AaJVu5m4ZV` (V2.2 du 2026-12-06).
 - [ ] Étape 5 — Interface (reste) : décompte global limité aux vacances, sélecteur de mois visiblement
       cliquable, résumé « ce que l'app a compris » + Annuler, journal local des phrases non
       comprises / passées par l'IA.
