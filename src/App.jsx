@@ -1319,7 +1319,7 @@ export default function App() {
           {Object.keys(counts.stages).length > 0 && (
             <CountBlock theme={theme} isMobile={isMobile}
               title={`Stages ${counts.periodLabel}`}
-              items={Object.entries(counts.stages).map(([name, n]) => ({
+              items={Object.entries(counts.stages).filter(([, n]) => n > 0).map(([name, n]) => ({
                 name, value: n, color: counts.colors[name] || theme.accent,
               }))}
               total={counts.stagesTotal} />
@@ -1329,7 +1329,7 @@ export default function App() {
           {Object.keys(counts.work).length > 0 && (
             <CountBlock theme={theme} isMobile={isMobile}
               title={`Travail ${counts.periodLabel}`}
-              items={Object.entries(counts.work).map(([name, n]) => ({
+              items={Object.entries(counts.work).filter(([, n]) => n > 0).map(([name, n]) => ({
                 name, value: n, color: counts.colors[name] || theme.accent,
               }))}
               total={counts.workTotal} />
@@ -1431,6 +1431,9 @@ function CountBlock({ theme, isMobile, title, items, total }) {
     }}>
       <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: 0.5, color: theme.textSecondary, textTransform: 'uppercase', marginBottom: 8 }}>{title}</div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+        {items.length === 0 && (
+          <span style={{ color: theme.textSecondary }}>Aucun événement sur la période</span>
+        )}
         {items.map(({ name, value, color }) => (
           <span key={name} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <span style={{ width: 8, height: 8, borderRadius: '50%', background: color }} />
