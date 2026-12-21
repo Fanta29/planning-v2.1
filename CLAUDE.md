@@ -232,6 +232,11 @@ Modèle de données (`planning_state_v21`) :
       **Publié en production le 2026-12-21** (« fusionne », sauvegarde rappelée) : `main` = `f06800f`,
       déploiement `dpl_HXDUZTRv17PzFKdg34RUG44eWZJn`. Retour arrière : redéployer
       `dpl_5Pqa2eYbvnqebqExK7AaJVu5m4ZV` (V2.2 du 2026-12-06).
+- [x] 2026-12-21 : encadrés Stages / Travail de l'écran calendrier : les catégories à 0 sur la
+      période sont masquées ; si toutes sont à 0, ligne « Aucun événement sur la période » (encadré
+      gardé). Total inchangé. Publié en production (`main` = `6fab92e`,
+      `dpl_7beyWvffBEpqUKPa5KJQy1opw1Z5` ; retour arrière : `dpl_HXDUZTRv17PzFKdg34RUG44eWZJn`).
+      Rappel : jours fériés jamais comptés pour stage/travail (sauf garde) — 01/11 et 01/05 inclus.
 - [ ] Étape 5 — Interface (reste) : décompte global limité aux vacances, sélecteur de mois visiblement
       cliquable, résumé « ce que l'app a compris » + Annuler, journal local des phrases non
       comprises / passées par l'IA.
