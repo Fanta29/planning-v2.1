@@ -44,7 +44,7 @@ production, retour arrière, ce qui n'a pas été vérifié, savoir-faire Vercel
    l'utilisateur. Pour tester sur ses vraies données : export JSON depuis l'app habituelle,
    import sur la preview (Réglages → Données).
 
-### Checklist avant fusion (à dérouler quand la V2.2 semble prête)
+### Checklist avant une mise en production risquée pour les données (migration, V3)
 
 1. Prévenir l'utilisateur que la V2.2 paraît prête.
 2. Confirmer, preuves à l'appui (tests), que ses données de production — catégories,
@@ -52,7 +52,7 @@ production, retour arrière, ce qui n'a pas été vérifié, savoir-faire Vercel
 3. Lui faire tester la migration sur la preview avec ses vraies données importées.
 4. Lui rappeler de faire un **export de sauvegarde depuis son app habituelle juste avant
    de fusionner**.
-5. Fusionner uniquement après son « fusionne ».
+5. Fusionner seulement après son accord explicite (pour ces cas-là uniquement).
 
 ## Architecture (état V2.2 en cours)
 
