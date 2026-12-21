@@ -786,9 +786,11 @@ function parseMain(text, todayStr) {
   // --- 7. type ---
   if (vacationIdx >= 0) intent.kind = 'vacation';
   const labelN = ` ${leftover.join(' ')} `;
+  // mot présent tel quel ou au pluriel (« stages », « réunions », « examens »…)
+  const has = (list) => list.some(w => labelN.includes(` ${w} `) || labelN.includes(` ${w}s `) || labelN.includes(` ${w}x `));
   if (intent.kind !== 'vacation' && intent.label) {
-    const isWork = WORK_WORDS.some(w => labelN.includes(` ${w} `)) || words.some(t => t.raw === 'DES');
-    const isLeisure = LEISURE_WORDS.some(w => labelN.includes(` ${w} `));
+    const isWork = has(WORK_WORDS) || words.some(t => t.raw === 'DES');
+    const isLeisure = has(LEISURE_WORDS);
     if (REST_AFTER_GARDE.some(w => labelN.includes(w))) {
       // « repos de garde » : neutre
     } else if (GARDE_WORDS.some(w => labelN.includes(` ${w} `))) {
@@ -796,7 +798,7 @@ function parseMain(text, todayStr) {
       intent.subkind = 'garde';
     } else if (isWork && !isLeisure) {
       intent.kind = 'work';
-      intent.subkind = STAGE_WORDS.some(w => labelN.includes(` ${w} `)) ? 'stage' : 'regular';
+      intent.subkind = has(STAGE_WORDS) ? 'stage' : 'regular';
     }
   }
   if (intent.kind === 'vacation' && intent.label && enVacances && !hasMoi) {

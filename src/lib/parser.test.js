@@ -867,3 +867,25 @@ describe('C — décisions du 2026-12-06', () => {
   }
   it('demi-garde le 12/11 → garde (C10)', () => expect(run('demi-garde le 12/11').intent).toMatchObject({ kind: 'work', subkind: 'garde' }));
 });
+
+// ------------------------------------------------------------
+// Bug du 2026-12-21 : « stages Goff » (pluriel) était rangé en loisir, donc jamais compté
+describe('mots du travail au pluriel', () => {
+  const cas = [
+    ['stages Goff les mardis', 'work', 'stage'],
+    ['stages chez Goff le 01/12', 'work', 'stage'],
+    ['internats les lundis', 'work', 'stage'],
+    ['réunions SASPAS le 12/11', 'work', 'regular'],
+    ['examens le 12/11', 'work', 'regular'],
+    ['cours de piano les mardis', 'neutral', null],
+    ['cours de sports les mardis', 'neutral', null],
+  ];
+  for (const [phrase, kind, subkind] of cas) {
+    it(`${phrase} → ${kind}${subkind ? '/' + subkind : ''}`, () => {
+      const r = run(phrase);
+      const c = r.actions.find(a => a.type === 'create_category');
+      expect(c).toMatchObject({ kind, subkind });
+    });
+  }
+});
+
