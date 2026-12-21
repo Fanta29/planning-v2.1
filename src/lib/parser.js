@@ -1203,10 +1203,15 @@ function interpretOne(text, state, todayStr) {
     let items;
     if (intent.date.type === 'multiple') items = intent.date.items;
     else {
-      // Autre année seulement pour retrouver un événement existant ; une règle : prochaine occurrence
+      // Date sans année : on vise la date la plus proche d'aujourd'hui, passée ou future
+      // (« retire X le 11/12 » le 21/12 = le 11/12 de cette année ; bug corrigé le 2026-12-21).
+      // Une autre année seulement pour retrouver un événement ponctuel existant.
       const cands = intent._candidates || [intent.date];
-      const evHit = cands.find(c => (state.events || []).some(e => ids.includes(e.categoryId) && overlaps(e, startOf(c), endOf(c))));
-      items = [evHit || intent.date];
+      const dist = c => Math.abs(parseDate(startOf(c)) - parseDate(todayStr));
+      const byDist = [...cands].sort((a, b) => dist(a) - dist(b));
+      const nearest = byDist[0];
+      const evHit = byDist.find(c => (state.events || []).some(e => ids.includes(e.categoryId) && overlaps(e, startOf(c), endOf(c))));
+      items = [occurs(state, ids, startOf(nearest), endOf(nearest)) ? nearest : (evHit || nearest)];
       intent.date = items[0];
     }
     const found = items.filter(it => occurs(state, ids, startOf(it), endOf(it)));

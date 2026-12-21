@@ -889,3 +889,29 @@ describe('mots du travail au pluriel', () => {
   }
 });
 
+// ------------------------------------------------------------
+// Bug du 2026-12-21 : le 21/12, « retire Aujoulat le 11/12 » (règle chaque vendredi) visait
+// le 11/12/2027. Une date sans année à retirer = la date la plus proche d'aujourd'hui.
+describe('retirer une date récente sans année', () => {
+  const AUJ = { id: 'c_auj', name: 'Aujoulat', pillColor: '#34C759', cellColor: null, kind: 'work', subkind: 'stage' };
+  const st = { ...ETAT, categories: [...ETAT.categories, AUJ],
+    recurringRules: [...ETAT.recurringRules, { id: 'r_auj', categoryId: 'c_auj', weekdays: [4], startDate: '2026-11-01', endDate: '2027-04-30', exceptions: [] }] };
+  for (const phrase of ['retire Aujoulat le 11/12', 'pas de Aujoulat le 11/12', 'supprime Aujoulat le 11 décembre']) {
+    it(`${phrase} (le 21/12) → exception le 11/12/2026`, () => {
+      const r = interpret(phrase, st, '2026-12-21');
+      expect(r.status).toBe('ok');
+      expect(applyActions(st, r.actions).newState.recurringRules.find(x => x.id === 'r_auj').exceptions).toEqual(['2026-12-11']);
+    });
+  }
+  it('rien ce jour-là → message avec la bonne année', () => {
+    const r = interpret('retire Aujoulat le 10/12', st, '2026-12-21');
+    expect(r.status).toBe('missing');
+    expect(r.message).toMatch(/10 décembre/);
+    expect(r.message).not.toMatch(/2027/);
+  });
+  it('date à venir proche : inchangé (« pas de Aujoulat le 08/01 » → 08/01/2027)', () => {
+    const r = interpret('pas de Aujoulat le 08/01', st, '2026-12-21');
+    expect(applyActions(st, r.actions).newState.recurringRules.find(x => x.id === 'r_auj').exceptions).toEqual(['2027-01-08']);
+  });
+});
+
