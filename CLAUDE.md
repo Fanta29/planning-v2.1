@@ -245,6 +245,12 @@ Modèle de données (`planning_state_v21`) :
       deux » et « décale le foot au jeudi » (une règle) étaient DÉJÀ compris par le parser ; mes essais
       précédents appelaient l'API directement, sans parser. Publié : `main` = `3d016cc`,
       `dpl_NT5d1H7fsjUzANca8gXpwsgSpj7V` (retour arrière : `dpl_7beyWvffBEpqUKPa5KJQy1opw1Z5`). 248 tests.
+- [x] 2026-12-21 : nouvelle icône (« P » blanc sur dégradé bleu → corail, image fournie par
+      l'utilisateur, recadrée en carré plein, coins complétés). Une seule icône possible pour une app
+      web sur iPhone (pas de version jour/nuit). Publié : `main` = `9049d62`,
+      `dpl_DpMPJmS2u8de2tbp7XfDmUoN8vRE` (retour arrière : `dpl_NT5d1H7fsjUzANca8gXpwsgSpj7V`).
+      **Attention iPhone** : l'icône ne se met à jour qu'en supprimant puis rajoutant l'app, et cette
+      suppression peut effacer ses données → toujours exporter avant, réimporter après.
 - [ ] Étape 5 — Interface (reste) : décompte global limité aux vacances, sélecteur de mois visiblement
       cliquable, résumé « ce que l'app a compris » + Annuler, journal local des phrases non
       comprises / passées par l'IA.
